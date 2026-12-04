@@ -1,0 +1,231 @@
+try { require('dotenv').config(); } catch (e) {}
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const { pool, init } = require('./db');
+
+const app = express();
+app.use(express.json({ limit: '8mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+const ADMIN = process.env.ADMIN_PASSWORD || 'change-me';
+
+/* ---------- helpers ---------- */
+function captchaSvg(code) {
+  const parts = code.split('').map((c, i) => {
+    const rot = (Math.random() * 24 - 12).toFixed(1);
+    const y   = (26 + (Math.random() * 8 - 4)).toFixed(0);
+    const x   = 16 + i * 28;
+    return `<text x="${x}" y="${y}" font-family="Georgia,serif" font-size="26" font-weight="600" fill="#C9A24B" transform="rotate(${rot} ${x} 24)">${c}</text>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="130" height="48" viewBox="0 0 130 48"><rect width="130" height="48" fill="#2A2119"/>${parts}</svg>`;
+}
+
+function adminOnly(req, res, next) {
+  if ((req.get('x-admin-key') || '') !== ADMIN) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  next();
+}
+
+// base64 data URL -> Blob для отправки файлом в Telegram
+function dataUrlToBlob(d) {
+  const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(d || '');
+  if (!m) return null;
+  return new Blob([Buffer.from(m[2], 'base64')], { type: m[1] });
+}
+
+// Публикация одобренной анкеты в Telegram-канал (Bot API).
+async function postToTelegram(ad) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return; // бот не настроен — тихо выходим
+
+  // Куда постить: TELEGRAM_CHANNEL (напр. -100123... для приватного) или @username из настроек
+  let chat = process.env.TELEGRAM_CHANNEL || '';
+  if (!chat) {
+    const r = await pool.query("SELECT v FROM settings WHERE k='channel_tg'");
+    const u = r.rows[0] && r.rows[0].v;
+    if (u) chat = '@' + u;
+  }
+  if (!chat) return;
+
+  const gl = ad.gender === 'm' ? 'Мужчина' : 'Девушка';
+  let text = `${gl}, ${ad.age} · ${ad.city}\n\n${ad.description}`;
+  if (ad.gender === 'm' && ad.budget) text += `\n\nМП за встречу: ${ad.budget}`;
+  text += `\n\nTelegram: ${ad.telegram}`;
+
+  const api = `https://api.telegram.org/bot${token}/`;
+  const photos = Array.isArray(ad.photos) ? ad.photos : [];
+
+  try {
+    if (photos.length === 0) {
+      await fetch(api + 'sendMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true })
+      });
+    } else if (photos.length === 1) {
+      const blob = dataUrlToBlob(photos[0]);
+      const fd = new FormData();
+      fd.append('chat_id', chat);
+      fd.append('caption', text);
+      if (blob) fd.append('photo', blob, 'photo.jpg');
+      await fetch(api + 'sendPhoto', { method: 'POST', body: fd });
+    } else {
+      const fd = new FormData();
+      fd.append('chat_id', chat);
+      const media = [];
+      photos.slice(0, 10).forEach((p, i) => {
+        const blob = dataUrlToBlob(p);
+        if (!blob) return;
+        const name = 'photo' + i;
+        fd.append(name, blob, name + '.jpg');
+        media.push({ type: 'photo', media: 'attach://' + name, ...(media.length === 0 ? { caption: text } : {}) });
+      });
+      fd.append('media', JSON.stringify(media));
+      await fetch(api + 'sendMediaGroup', { method: 'POST', body: fd });
+    }
+  } catch (e) {
+    console.error('Telegram post failed:', e.message);
+  }
+}
+
+/* ---------- captcha ---------- */
+app.get('/api/captcha', async (req, res) => {
+  const id = crypto.randomBytes(9).toString('hex');
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  await pool.query(
+    "INSERT INTO captchas(id, code, expires_at) VALUES ($1, $2, now() + interval '10 minutes')",
+    [id, code]
+  );
+  res.json({ id, svg: captchaSvg(code) });
+});
+
+/* ---------- public: список одобренных ---------- */
+app.get('/api/ads', async (req, res) => {
+  const q = await pool.query(
+    "SELECT id, gender, name, age, city, description, telegram, clicks, photos, budget, created_at " +
+    "FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 200"
+  );
+  res.json(q.rows);
+});
+
+/* ---------- public: подать анкету ---------- */
+app.post('/api/ads', async (req, res) => {
+  const { gender, name, age, city, description, telegram, captchaId, captcha, photos, budget } = req.body || {};
+
+  // проверка капчи (одноразовая)
+  const c = await pool.query('SELECT code FROM captchas WHERE id = $1 AND expires_at > now()', [captchaId]);
+  if (captchaId) await pool.query('DELETE FROM captchas WHERE id = $1', [captchaId]);
+  if (!c.rows.length || (c.rows[0].code || '').toUpperCase() !== String(captcha || '').toUpperCase()) {
+    return res.status(400).json({ error: 'captcha' });
+  }
+
+  // валидация
+  const a = parseInt(age, 10);
+  if (!['m', 'w'].includes(gender))                                return res.status(400).json({ error: 'gender' });
+  if (!name || name.length > 60)                                   return res.status(400).json({ error: 'name' });
+  if (!(a >= 18 && a <= 99))                                       return res.status(400).json({ error: 'age' });
+  if (!city)                                                       return res.status(400).json({ error: 'city' });
+  if (!description || description.length < 15 || description.length > 1000) return res.status(400).json({ error: 'description' });
+  if (!/^@[\w\d_]{3,}$/.test(telegram || ''))                      return res.status(400).json({ error: 'telegram' });
+
+  // фото: массив data:image base64, до 3 штук
+  const pics = Array.isArray(photos) ? photos.slice(0, 3) : [];
+  for (const p of pics) {
+    if (typeof p !== 'string' || !p.startsWith('data:image/') || p.length > 3600000) {
+      return res.status(400).json({ error: 'photo' });
+    }
+  }
+
+  // МП за встречу — только для мужчин
+  const bud = gender === 'm' ? String(budget || '').slice(0, 40) : '';
+
+  await pool.query(
+    'INSERT INTO ads(gender, name, age, city, description, telegram, photos, budget) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [gender, name.trim(), a, city, description.trim(), telegram.trim(), JSON.stringify(pics), bud]
+  );
+  res.json({ ok: true });
+});
+
+/* ---------- public: клик по объявлению ---------- */
+app.post('/api/ads/:id/click', async (req, res) => {
+  await pool.query("UPDATE ads SET clicks = clicks + 1 WHERE id = $1 AND status = 'approved'", [req.params.id]);
+  res.json({ ok: true });
+});
+
+/* ---------- public: учёт посещения ---------- */
+app.post('/api/visit', async (req, res) => {
+  await pool.query('INSERT INTO visits(ua) VALUES ($1)', [String(req.get('user-agent') || '').slice(0, 300)]);
+  res.json({ ok: true });
+});
+
+/* ---------- public: настройки (контакты) ---------- */
+app.get('/api/settings', async (req, res) => {
+  const q = await pool.query("SELECT k, v FROM settings WHERE k IN ('support_tg','channel_tg')");
+  const m = Object.fromEntries(q.rows.map(r => [r.k, r.v]));
+  res.json({ supportTg: m.support_tg || '', channelTg: m.channel_tg || '' });
+});
+
+/* ---------- admin ---------- */
+app.get('/api/admin/ads', adminOnly, async (req, res) => {
+  const status = req.query.status || 'pending';
+  const q = await pool.query(
+    'SELECT id, gender, name, age, city, description, telegram, status, clicks, budget, created_at ' +
+    'FROM ads WHERE status = $1 ORDER BY created_at DESC LIMIT 300',
+    [status]
+  );
+  res.json(q.rows);
+});
+
+app.post('/api/admin/ads/:id/approve', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "UPDATE ads SET status = 'approved', approved_at = now() WHERE id = $1 RETURNING *",
+    [req.params.id]
+  );
+  if (q.rows.length) postToTelegram(q.rows[0]);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/ads/:id/reject', adminOnly, async (req, res) => {
+  await pool.query("UPDATE ads SET status = 'rejected' WHERE id = $1", [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/ads/:id', adminOnly, async (req, res) => {
+  await pool.query('DELETE FROM ads WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/stats', adminOnly, async (req, res) => {
+  const [v, vt, cl, pend, appr, top] = await Promise.all([
+    pool.query('SELECT count(*)::int n FROM visits'),
+    pool.query("SELECT count(*)::int n FROM visits WHERE ts >= date_trunc('day', now())"),
+    pool.query('SELECT coalesce(sum(clicks),0)::int n FROM ads'),
+    pool.query("SELECT count(*)::int n FROM ads WHERE status = 'pending'"),
+    pool.query("SELECT count(*)::int n FROM ads WHERE status = 'approved'"),
+    pool.query("SELECT id, name, city, gender, clicks FROM ads WHERE status = 'approved' ORDER BY clicks DESC LIMIT 8")
+  ]);
+  res.json({
+    visitsTotal: v.rows[0].n,
+    visitsToday: vt.rows[0].n,
+    clicksTotal: cl.rows[0].n,
+    pending: pend.rows[0].n,
+    approved: appr.rows[0].n,
+    topAds: top.rows
+  });
+});
+
+app.post('/api/admin/settings', adminOnly, async (req, res) => {
+  const { supportTg, channelTg } = req.body || {};
+  const clean = s => String(s || '').trim().replace(/^@/, '').slice(0, 40);
+  await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO UPDATE SET v=$1", [clean(supportTg)]);
+  await pool.query("INSERT INTO settings(k,v) VALUES ('channel_tg',$1) ON CONFLICT (k) DO UPDATE SET v=$1", [clean(channelTg)]);
+  res.json({ ok: true });
+});
+
+const PORT = process.env.PORT || 3000;
+init()
+  .then(() => app.listen(PORT, () => console.log('SponsorMP on :' + PORT)))
+  .catch(e => { console.error('DB init failed', e); process.exit(1); });

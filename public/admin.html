@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SponsorMP — админ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#15110D;--card:#211A14;--card-2:#2A2119;--gold:#C9A24B;--gold-dim:#9A7E3C;--text:#EDE6DB;--muted:#9A8E7D;--line:#352B20;--male:#5B7A99;--female:#C27B7B;--ok:#3E9D6E;--rej:#B4483C;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Manrope',system-ui,Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:22px 18px 70px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,var(--gold),var(--gold-dim));display:grid;place-items:center;color:#15110D;font-weight:800;font-size:17px}
+h1{font-size:20px;font-weight:600}
+h1 b{color:var(--gold)}
+.btn{border:none;border-radius:9px;cursor:pointer;font-weight:600;padding:9px 16px;font-size:14px;color:inherit;font-family:inherit}
+.btn:active{transform:translateY(1px)}
+.btn-gold{background:linear-gradient(145deg,var(--gold),var(--gold-dim));color:#15110D}
+.btn-ok{background:rgba(62,157,110,.16);color:var(--ok)}
+.btn-rej{background:rgba(180,72,60,.16);color:var(--rej)}
+.btn-ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+input{font-family:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none}
+input:focus{border-color:var(--gold-dim)}
+#gate{max-width:360px;margin:12vh auto 0;text-align:center}
+#gate .mark{margin:0 auto 16px;width:48px;height:48px;font-size:22px;border-radius:12px}
+#gate h2{font-weight:600;margin-bottom:6px}
+#gate p{color:var(--muted);font-size:14px;margin-bottom:18px}
+#gate input{width:100%;margin-bottom:12px}
+#gate .btn{width:100%}
+#gateErr{color:var(--rej);font-size:13px;margin-top:10px;display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px}
+.stat b{display:block;font-size:26px;color:var(--gold);font-weight:700}
+.stat span{font-size:13px;color:var(--muted)}
+section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.count{font-size:12px;background:var(--card-2);color:var(--muted);padding:2px 9px;border-radius:20px}
+.grid{display:grid;gap:12px;margin-bottom:30px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:15px;display:flex;gap:13px;align-items:flex-start;flex-wrap:wrap}
+.ava{width:42px;height:42px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-weight:700}
+.ava.m{background:rgba(91,122,153,.16);color:var(--male)}
+.ava.w{background:rgba(194,123,123,.16);color:var(--female)}
+.row .main{flex:1;min-width:200px}
+.row .nm{font-weight:700}
+.row .meta{font-size:13px;color:var(--muted)}
+.row .desc{font-size:14px;color:#D4CBBD;margin-top:6px}
+.tag{font-size:11px;font-weight:600;padding:3px 9px;border-radius:14px}
+.tag.m{background:rgba(91,122,153,.15);color:var(--male)}
+.tag.w{background:rgba(194,123,123,.15);color:var(--female)}
+.acts{display:flex;gap:8px;align-items:center}
+.rank{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:6px}
+.rank .r{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rank .r:last-child{border-bottom:none}
+.rank .n{color:var(--gold);font-weight:700;width:22px}
+.rank .cl{margin-left:auto;font-weight:700;color:var(--gold)}
+.rank .cl span{color:var(--muted);font-weight:400;font-size:12px}
+.empty{color:var(--muted);text-align:center;padding:24px}
+.topbar{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.tab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.tab.active{color:var(--gold);border-color:var(--gold-dim)}
+.logout{margin-left:auto}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="mark">S</div>
+  <h2>SponsorMP · админ</h2>
+  <p>Введите пароль администратора</p>
+  <input id="key" type="password" placeholder="Пароль">
+  <button class="btn btn-gold" id="enter">Войти</button>
+  <div id="gateErr">Неверный пароль</div>
+</div>
+
+<div class="wrap" id="dash" style="display:none">
+  <header>
+    <div class="mark">S</div>
+    <h1>Sponsor<b>MP</b> · панель</h1>
+    <button class="btn btn-ghost logout" id="logout">Выйти</button>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="topbar">
+    <button class="tab active" data-s="pending">На модерации</button>
+    <button class="tab" data-s="approved">Одобренные</button>
+    <button class="tab" data-s="rejected">Отклонённые</button>
+  </div>
+  <section>
+    <h3>Анкеты <span class="count" id="qCount">0</span></h3>
+    <div class="grid" id="queue"></div>
+  </section>
+
+  <section>
+    <h3>Топ по кликам</h3>
+    <div class="rank" id="top"></div>
+  </section>
+
+  <section>
+    <h3>Контакты сервиса</h3>
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:460px">
+      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Telegram поддержки (без @)</label>
+      <input id="setSupport" placeholder="support_username" style="width:100%;margin-bottom:14px">
+      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Telegram-канал (без @)</label>
+      <input id="setChannel" placeholder="channel_username" style="width:100%;margin-bottom:14px">
+      <button class="btn btn-gold" id="saveSettings">Сохранить</button>
+      <span id="setSaved" style="display:none;color:var(--ok);margin-left:10px;font-size:14px">Сохранено ✓</span>
+    </div>
+  </section>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+let KEY=localStorage.getItem('smp_key')||'';
+let curStatus='pending';
+
+function api(path,opts={}){
+  return fetch(path,{...opts,headers:{...(opts.headers||{}),'x-admin-key':KEY,'Content-Type':'application/json'}});
+}
+function avatar(g,n){return `<div class="ava ${g}">${(n||'?')[0]}</div>`;}
+
+async function tryEnter(k){
+  KEY=k;
+  let r;
+  try{ r=await api('/api/admin/stats'); }catch(e){ $('#gateErr').textContent='Нет связи с сервером'; $('#gateErr').style.display='block'; return; }
+  if(r.status===401){ $('#gateErr').textContent='Неверный пароль'; $('#gateErr').style.display='block'; return; }
+  localStorage.setItem('smp_key',KEY);
+  $('#gate').style.display='none'; $('#dash').style.display='block';
+  loadAll();
+}
+$('#enter').onclick=()=>tryEnter($('#key').value.trim());
+$('#key').addEventListener('keydown',e=>{if(e.key==='Enter')tryEnter($('#key').value.trim());});
+$('#logout').onclick=()=>{localStorage.removeItem('smp_key');location.reload();};
+
+async function loadStats(){
+  const d=await (await api('/api/admin/stats')).json();
+  $('#stats').innerHTML=[
+    ['Визитов всего',d.visitsTotal],['Визитов сегодня',d.visitsToday],
+    ['Кликов всего',d.clicksTotal],['На модерации',d.pending],['Одобрено',d.approved]
+  ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
+  $('#top').innerHTML=d.topAds.length?d.topAds.map((a,i)=>
+    `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city}</div></div><div class="cl">${a.clicks} <span>кликов</span></div></div>`
+  ).join(''):'<div class="empty">Пока нет данных</div>';
+}
+async function loadQueue(){
+  const rows=await (await api('/api/admin/ads?status='+curStatus)).json();
+  $('#qCount').textContent=rows.length;
+  if(!rows.length){$('#queue').innerHTML='<div class="empty">Пусто</div>';return;}
+  $('#queue').innerHTML=rows.map(a=>{
+    const gl=a.gender==='m'?'Мужчина':'Девушка';
+    let acts;
+    if(a.status==='pending') acts=`<button class="btn btn-ok" onclick="approve(${a.id})">Одобрить</button><button class="btn btn-rej" onclick="reject(${a.id})">Отклонить</button><button class="btn btn-ghost" onclick="del(${a.id})">Удалить</button>`;
+    else acts=`<button class="btn btn-ghost" onclick="del(${a.id})">Удалить</button>`;
+    return `<div class="row">${avatar(a.gender,a.name)}
+      <div class="main"><div class="nm">${a.name}, ${a.age} <span class="tag ${a.gender}">${gl}</span></div>
+      <div class="meta">${a.city} · ${a.telegram} · кликов: ${a.clicks}${a.budget?' · МП: '+a.budget:''}</div>
+      <div class="desc">${a.description}</div></div>
+      <div class="acts">${acts}</div></div>`;
+  }).join('');
+}
+async function loadSettings(){
+  try{
+    const s=await (await fetch('/api/settings')).json();
+    $('#setSupport').value=s.supportTg||'';
+    $('#setChannel').value=s.channelTg||'';
+  }catch(e){}
+}
+$('#saveSettings').onclick=async()=>{
+  await api('/api/admin/settings',{method:'POST',body:JSON.stringify({supportTg:$('#setSupport').value,channelTg:$('#setChannel').value})});
+  const t=$('#setSaved'); t.style.display='inline'; setTimeout(()=>t.style.display='none',2000);
+};
+function loadAll(){loadStats();loadQueue();loadSettings();}
+window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadAll();};
+window.reject =async id=>{await api('/api/admin/ads/'+id+'/reject',{method:'POST'});loadAll();};
+window.del    =async id=>{if(confirm('Удалить анкету безвозвратно?')){await api('/api/admin/ads/'+id,{method:'DELETE'});loadAll();}};
+
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); curStatus=t.dataset.s; loadQueue();
+});
+
+if(KEY) tryEnter(KEY);
+</script>
+</body>
+</html>
