@@ -109,6 +109,20 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
       <span id="setSaved" style="display:none;color:var(--ok);margin-left:10px;font-size:14px">Сохранено ✓</span>
     </div>
   </section>
+
+  <section>
+    <h3>Закреп в канале</h3>
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:520px">
+      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Текст сообщения</label>
+      <textarea id="pinText" style="width:100%;min-height:90px;resize:vertical;font-family:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none;margin-bottom:14px">Хочешь разместить своё объявление? Жми кнопку ниже — заполни анкету на сайте, пройди модерацию, и она появится здесь, в канале.</textarea>
+      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Текст кнопки</label>
+      <input id="pinBtn" value="📝 Разместить объявление" style="width:100%;margin-bottom:14px">
+      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Ссылка</label>
+      <input id="pinUrl" value="https://sponsormp.mooo.com/submit.html" style="width:100%;margin-bottom:14px">
+      <button class="btn btn-gold" id="sendPin">Отправить и закрепить</button>
+      <span id="pinMsg" style="display:none;margin-left:10px;font-size:14px"></span>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -170,6 +184,17 @@ async function loadSettings(){
 $('#saveSettings').onclick=async()=>{
   await api('/api/admin/settings',{method:'POST',body:JSON.stringify({supportTg:$('#setSupport').value,channelTg:$('#setChannel').value})});
   const t=$('#setSaved'); t.style.display='inline'; setTimeout(()=>t.style.display='none',2000);
+};
+$('#sendPin').onclick=async()=>{
+  const btn=$('#sendPin'); btn.disabled=true;
+  const m=$('#pinMsg'); m.style.display='inline';
+  try{
+    const r=await api('/api/admin/pin',{method:'POST',body:JSON.stringify({text:$('#pinText').value,buttonText:$('#pinBtn').value,url:$('#pinUrl').value})});
+    const d=await r.json();
+    if(d.ok){ m.style.color='var(--ok)'; m.textContent = d.pinned ? 'Отправлено и закреплено ✓' : 'Отправлено, но закрепить не вышло — дай боту право «Закреплять сообщения» в канале'; }
+    else { m.style.color='var(--rej)'; m.textContent='Ошибка: '+(d.error||'')+(d.detail?' — '+d.detail:''); }
+  }catch(e){ m.style.color='var(--rej)'; m.textContent='Нет связи с сервером'; }
+  btn.disabled=false;
 };
 function loadAll(){loadStats();loadQueue();loadSettings();}
 window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadAll();};
