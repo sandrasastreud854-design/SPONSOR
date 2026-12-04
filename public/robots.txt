@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 
-Sitemap: https://sponsormp.mooo.com/sitemap.xml
+Sitemap: https://sponsor-ld48.onrender.com/sitemap.xml
