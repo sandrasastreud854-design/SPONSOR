@@ -11,12 +11,13 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap"></noscript>
 <style>
 :root{
   --bg:#15110D; --card:#211A14; --card-2:#2A2119;
   --gold:#C9A24B; --gold-dim:#9A7E3C; --wine:#7B2D3B;
-  --text:#EDE6DB; --muted:#9A8E7D; --line:#352B20;
+  --text:#EDE6DB; --muted:#AEA08C; --line:#352B20;
   --male:#5B7A99; --female:#C27B7B;
   --pending:#D4A017; --ok:#3E9D6E; --rej:#B4483C;
   --radius:14px;
@@ -254,7 +255,7 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 </header>
 
 <div class="drawer-overlay" id="drawerOv"></div>
-<aside class="drawer" id="drawer" aria-hidden="true">
+<aside class="drawer" id="drawer">
   <div class="drawer-head">
     <div class="logo-txt">Sponsor<b>MP</b></div>
     <button class="drawer-close" id="drawerClose" aria-label="Закрыть">&times;</button>
@@ -315,9 +316,9 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
     </div>
     <div class="search">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4" stroke-linecap="round"/></svg>
-      <input id="search" placeholder="Поиск по тексту…">
+      <input id="search" placeholder="Поиск по тексту…" aria-label="Поиск по анкетам">
     </div>
-    <select class="sel" id="city">
+    <select class="sel" id="city" aria-label="Фильтр по городу">
       <option value="">Все города</option>
       <optgroup label="Россия">
         <option>Москва</option><option>Санкт-Петербург</option><option>Новосибирск</option><option>Екатеринбург</option><option>Казань</option><option>Нижний Новгород</option><option>Челябинск</option><option>Красноярск</option><option>Самара</option><option>Уфа</option><option>Ростов-на-Дону</option><option>Краснодар</option><option>Омск</option><option>Воронеж</option><option>Пермь</option><option>Волгоград</option><option>Саратов</option><option>Тюмень</option><option>Тольятти</option><option>Ижевск</option><option>Барнаул</option><option>Ульяновск</option><option>Иркутск</option><option>Хабаровск</option><option>Махачкала</option><option>Ярославль</option><option>Владивосток</option><option>Оренбург</option><option>Томск</option><option>Кемерово</option><option>Новокузнецк</option><option>Рязань</option><option>Набережные Челны</option><option>Астрахань</option><option>Пенза</option><option>Киров</option><option>Липецк</option><option>Чебоксары</option><option>Калининград</option><option>Тула</option><option>Курск</option><option>Сочи</option><option>Ставрополь</option><option>Балашиха</option><option>Улан-Удэ</option><option>Тверь</option><option>Магнитогорск</option><option>Иваново</option><option>Брянск</option><option>Белгород</option><option>Сургут</option><option>Владимир</option><option>Нижний Тагил</option><option>Архангельск</option><option>Чита</option><option>Калуга</option><option>Смоленск</option><option>Волжский</option><option>Якутск</option><option>Саранск</option><option>Череповец</option><option>Вологда</option><option>Орёл</option><option>Владикавказ</option><option>Мурманск</option><option>Тамбов</option><option>Грозный</option><option>Кострома</option><option>Петрозаводск</option><option>Новороссийск</option><option>Йошкар-Ола</option><option>Таганрог</option><option>Нижневартовск</option><option>Сыктывкар</option><option>Нальчик</option><option>Великий Новгород</option><option>Старый Оскол</option><option>Псков</option><option>Южно-Сахалинск</option><option>Благовещенск</option><option>Норильск</option><option>Петропавловск-Камчатский</option><option>Абакан</option><option>Северодвинск</option>
@@ -408,7 +409,7 @@ function timeAgo(ts){
 function cardHTML(a){
   const gl = a.g==='m'?'Мужчина':'Девушка';
   const cover = (a.photos && a.photos.length)
-    ? `<div class="c-cover"><img src="${a.photos[0]}" alt="">${a.photos.length>1?`<span class="c-count">+${a.photos.length-1}</span>`:''}</div>`
+    ? `<div class="c-cover"><img src="${a.photos[0]}" alt="" loading="lazy" decoding="async">${a.photos.length>1?`<span class="c-count">+${a.photos.length-1}</span>`:''}</div>`
     : '';
   return `<article class="card" data-g="${a.g}" data-id="${a.id}">
     ${cover}
@@ -490,7 +491,7 @@ function openAd(id){
   const gl=a.g==='m'?'Мужчина':'Девушка';
   const g=document.getElementById('adGallery');
   if(a.photos && a.photos.length){
-    const imgs=a.photos.map(p=>`<img src="${p}" alt="">`).join('');
+    const imgs=a.photos.map((p,i)=>`<img src="${p}" alt="" decoding="async"${i?' loading="lazy"':''}>`).join('');
     const multi=a.photos.length>1;
     g.innerHTML=`<div class="ad-scroller" id="adScroller">${imgs}</div>`+(multi?
       `<button class="ad-nav prev" id="adPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
