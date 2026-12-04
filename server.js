@@ -225,6 +225,49 @@ app.post('/api/admin/settings', adminOnly, async (req, res) => {
   res.json({ ok: true });
 });
 
+// Отправить в канал пост с кнопкой-ссылкой и закрепить его
+app.post('/api/admin/pin', adminOnly, async (req, res) => {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return res.status(400).json({ error: 'bot_not_configured' });
+
+  let chat = process.env.TELEGRAM_CHANNEL || '';
+  if (!chat) {
+    const r = await pool.query("SELECT v FROM settings WHERE k='channel_tg'");
+    const u = r.rows[0] && r.rows[0].v;
+    if (u) chat = '@' + u;
+  }
+  if (!chat) return res.status(400).json({ error: 'no_channel' });
+
+  const { text, buttonText, url } = req.body || {};
+  const link = String(url || '').trim();
+  if (!/^https?:\/\//.test(link)) return res.status(400).json({ error: 'bad_url' });
+  const btnText = String(buttonText || 'Разместить объявление').slice(0, 64);
+  const msg = String(text || '').slice(0, 3000);
+  const api = `https://api.telegram.org/bot${token}/`;
+
+  try {
+    const r1 = await fetch(api + 'sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chat, text: msg,
+        reply_markup: { inline_keyboard: [[{ text: btnText, url: link }]] }
+      })
+    });
+    const d1 = await r1.json();
+    if (!d1.ok) return res.status(400).json({ error: 'send_failed', detail: d1.description });
+
+    const mid = d1.result.message_id;
+    const r2 = await fetch(api + 'pinChatMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chat, message_id: mid, disable_notification: true })
+    });
+    const d2 = await r2.json();
+    res.json({ ok: true, pinned: !!d2.ok, pinError: d2.ok ? null : d2.description });
+  } catch (e) {
+    res.status(500).json({ error: 'exception', detail: e.message });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 init()
   .then(() => app.listen(PORT, () => console.log('SponsorMP on :' + PORT)))
