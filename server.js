@@ -6,6 +6,10 @@ const { pool, init } = require('./db');
 
 const app = express();
 app.use(express.json({ limit: '8mb' }));
+
+// Health-check для UptimeRobot (пинги держат Render проснутым)
+app.get('/health', (req, res) => res.status(200).send('ok'));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 const ADMIN = process.env.ADMIN_PASSWORD || 'change-me';
