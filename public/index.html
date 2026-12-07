@@ -17,6 +17,7 @@
 <meta name="twitter:title" content="SponsorMP — знакомства и встречи за МП">
 <meta name="twitter:description" content="Объявления знакомств и встреч за МП в Москве, Питере и по всей России.">
 <meta name="twitter:image" content="https://sponsormp.mooo.com/img/og.jpg">
+<link rel="canonical" href="https://sponsormp.mooo.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" as="image" href="/img/side/1.jpg" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -541,6 +542,7 @@ async function loadAds(){
   render();
 }
 try{ navigator.sendBeacon('/api/visit'); }catch(e){}
+if(window.__PRECITY__){const _c=document.getElementById('city');if(_c)_c.value=window.__PRECITY__;}
 loadAds();
 
 /* ===== Контакты (поддержка / канал) ===== */
