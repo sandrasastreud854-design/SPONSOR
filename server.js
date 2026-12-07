@@ -46,7 +46,16 @@ app.get('/znakomstva/:slug', (req, res) => {
     .replace('<link rel="icon"', `<link rel="canonical" href="${url}">\n<link rel="icon"`)
     .replace('Прямые знакомства <span>без посредников</span>', `${_esc(city)} — знакомства <span>за МП</span>`)
     .replace('Размещайте и смотрите анкеты в один клик. Каждое объявление проходит модерацию и дублируется в наш Telegram-канал.', _esc(lead))
-    .replace('</body>', `<script>window.__PRECITY__=${JSON.stringify(city)};</script></body>`);
+    .replace('</body>', `
+<section style="max-width:980px;margin:48px auto;padding:0 20px;color:#cfcfcf;font-size:15px;line-height:1.7">
+  <h2 style="color:#e9c06a;margin-bottom:8px">Знакомства в ${_esc(city)} за материальную поддержку</h2>
+  <p>Хотите познакомиться в ${_esc(city)}? На SponsorMP — свежие анкеты для знакомств и встреч за МП без посредников. Выберите анкету в ленте по городу ${_esc(city)} или напишите напрямую.</p>
+  <p>Познакомиться в ${_esc(city)} просто: опубликуйте своё объявление — после модерации оно появится на сайте и в нашем Telegram-канале. Новые анкеты по городу ${_esc(city)} добавляются каждый день.</p>
+  <h3 style="color:#e9c06a;margin:16px 0 6px">Частые вопросы — знакомства ${_esc(city)}</h3>
+  <p><b>Как познакомиться в ${_esc(city)}?</b> Откройте ленту, выберите город ${_esc(city)} и напишите автору анкеты напрямую, либо подайте свою.</p>
+  <p><b>Сколько стоит?</b> Размещение анкеты бесплатное, объявление проходит модерацию.</p>
+</section>
+<script>window.__PRECITY__=${JSON.stringify(city)};</script></body>`);
   res.set('Content-Type', 'text/html; charset=utf-8').send(html);
 });
 
