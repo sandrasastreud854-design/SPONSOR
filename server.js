@@ -1,5 +1,6 @@
 try { require('dotenv').config(); } catch (e) {}
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const { pool, init } = require('./db');
@@ -9,6 +10,61 @@ app.use(express.json({ limit: '8mb' }));
 
 // Health-check для UptimeRobot (пинги держат Render проснутым)
 app.get('/health', (req, res) => res.status(200).send('ok'));
+
+// ── SEO: город-страницы, sitemap, robots ──
+const BASE = 'https://sponsormp.mooo.com';
+const CITY_PAGES = {
+  'moskva':'Москва','sankt-peterburg':'Санкт-Петербург','novosibirsk':'Новосибирск',
+  'ekaterinburg':'Екатеринбург','kazan':'Казань','nizhniy-novgorod':'Нижний Новгород',
+  'rostov-na-donu':'Ростов-на-Дону','krasnodar':'Краснодар','sochi':'Сочи','samara':'Самара',
+  'chelyabinsk':'Челябинск','ufa':'Уфа','perm':'Пермь','voronezh':'Воронеж','volgograd':'Волгоград',
+  'krasnoyarsk':'Красноярск','tyumen':'Тюмень','minsk':'Минск'
+};
+let _indexHtml = '';
+function indexHtml() {
+  if (!_indexHtml) {
+    try { _indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'); }
+    catch (e) { _indexHtml = ''; }
+  }
+  return _indexHtml;
+}
+const _esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+app.get('/znakomstva/:slug', (req, res) => {
+  const city = CITY_PAGES[req.params.slug];
+  if (!city) return res.status(404).send('Not found');
+  let html = indexHtml();
+  if (!html) return res.redirect('/');
+  const url   = `${BASE}/znakomstva/${req.params.slug}`;
+  const title = `${city} — знакомства и встречи за МП · SponsorMP`;
+  const desc  = `Объявления знакомств и встреч за МП (материальную поддержку) — ${city}. Подай анкету или напиши напрямую, без посредников. Модерация и публикация в Telegram.`;
+  const lead  = `Анкеты для знакомств и встреч за материальную поддержку — ${city}. Размести объявление в один клик: после модерации оно появится в ленте и в нашем Telegram-канале.`;
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${_esc(title)}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${_esc(desc)}$2`)
+    .replace(/(<meta property="og:url" content=")[^"]*(">)/, `$1${url}$2`)
+    .replace('<link rel="icon"', `<link rel="canonical" href="${url}">\n<link rel="icon"`)
+    .replace('Прямые знакомства <span>без посредников</span>', `${_esc(city)} — знакомства <span>за МП</span>`)
+    .replace('Размещайте и смотрите анкеты в один клик. Каждое объявление проходит модерацию и дублируется в наш Telegram-канал.', _esc(lead))
+    .replace('</body>', `<script>window.__PRECITY__=${JSON.stringify(city)};</script></body>`);
+  res.set('Content-Type', 'text/html; charset=utf-8').send(html);
+});
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nSitemap: ${BASE}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const urls = [
+    { loc: `${BASE}/`, freq: 'daily', pr: '1.0' },
+    { loc: `${BASE}/submit.html`, freq: 'monthly', pr: '0.8' },
+    ...Object.keys(CITY_PAGES).map(slug => ({ loc: `${BASE}/znakomstva/${slug}`, freq: 'daily', pr: '0.7' })),
+  ];
+  const body = urls.map(u =>
+    `  <url>\n    <loc>${u.loc}</loc>\n    <changefreq>${u.freq}</changefreq>\n    <priority>${u.pr}</priority>\n  </url>`
+  ).join('\n');
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`);
+});
 
 app.use(express.static(path.join(__dirname, 'public')));
 
