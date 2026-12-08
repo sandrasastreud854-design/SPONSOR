@@ -152,7 +152,7 @@ async function loadStats(){
   const d=await (await api('/api/admin/stats')).json();
   $('#stats').innerHTML=[
     ['Визитов всего',d.visitsTotal],['Визитов сегодня',d.visitsToday],
-    ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['Переходов «Разместить»',d.pinClicks],['На модерации',d.pending],['Одобрено',d.approved]
+    ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['Переходов с канала',d.pinClicks],['На модерации',d.pending],['Одобрено',d.approved]
   ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
   $('#top').innerHTML=d.topAds.length?d.topAds.map((a,i)=>
     `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city} · ${a.telegram}</div></div><div class="cl">${a.tg_clicks||0} <span>в канале</span></div></div>`
