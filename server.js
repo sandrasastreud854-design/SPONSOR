@@ -75,6 +75,19 @@ app.get('/sitemap.xml', (req, res) => {
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`);
 });
 
+// Трекинг кликов по кнопке из Telegram-канала → редирект в личку автора
+app.get('/go/:id', async (req, res) => {
+  try {
+    const q = await pool.query(
+      'UPDATE ads SET tg_clicks = tg_clicks + 1 WHERE id = $1 RETURNING telegram',
+      [req.params.id]
+    );
+    const tg = q.rows[0] && q.rows[0].telegram;
+    if (tg) return res.redirect(302, 'https://t.me/' + String(tg).replace(/^@/, ''));
+  } catch (e) { console.error('go redirect failed:', e.message); }
+  return res.redirect(302, BASE + '/');
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 const ADMIN = process.env.ADMIN_PASSWORD || 'change-me';
@@ -121,7 +134,8 @@ async function postToTelegram(ad) {
   const gl = ad.gender === 'm' ? 'Мужчина' : 'Девушка';
   let text = `${gl}, ${ad.age} · ${ad.city}\n\n${ad.description}`;
   if (ad.gender === 'm' && ad.budget) text += `\n\nМП за встречу: ${ad.budget}`;
-  text += `\n\nTelegram: ${ad.telegram}`;
+  text += `\n\n✍️ Связаться — кнопка ниже`;
+  const kb = { inline_keyboard: [[{ text: '✍️ Написать автору', url: `${BASE}/go/${ad.id}` }]] };
 
   const api = `https://api.telegram.org/bot${token}/`;
   const photos = Array.isArray(ad.photos) ? ad.photos : [];
@@ -131,13 +145,14 @@ async function postToTelegram(ad) {
       await fetch(api + 'sendMessage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true })
+        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, reply_markup: kb })
       });
     } else if (photos.length === 1) {
       const blob = dataUrlToBlob(photos[0]);
       const fd = new FormData();
       fd.append('chat_id', chat);
       fd.append('caption', text);
+      fd.append('reply_markup', JSON.stringify(kb));
       if (blob) fd.append('photo', blob, 'photo.jpg');
       await fetch(api + 'sendPhoto', { method: 'POST', body: fd });
     } else {
@@ -153,6 +168,10 @@ async function postToTelegram(ad) {
       });
       fd.append('media', JSON.stringify(media));
       await fetch(api + 'sendMediaGroup', { method: 'POST', body: fd });
+      await fetch(api + 'sendMessage', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text: '✍️ Написать автору анкеты выше:', reply_markup: kb })
+      });
     }
   } catch (e) {
     console.error('Telegram post failed:', e.message);
@@ -241,7 +260,7 @@ app.get('/api/settings', async (req, res) => {
 app.get('/api/admin/ads', adminOnly, async (req, res) => {
   const status = req.query.status || 'pending';
   const q = await pool.query(
-    'SELECT id, gender, name, age, city, description, telegram, status, clicks, budget, created_at ' +
+    'SELECT id, gender, name, age, city, description, telegram, status, clicks, tg_clicks, budget, created_at ' +
     'FROM ads WHERE status = $1 ORDER BY created_at DESC LIMIT 300',
     [status]
   );
@@ -268,18 +287,20 @@ app.delete('/api/admin/ads/:id', adminOnly, async (req, res) => {
 });
 
 app.get('/api/admin/stats', adminOnly, async (req, res) => {
-  const [v, vt, cl, pend, appr, top] = await Promise.all([
+  const [v, vt, cl, tgcl, pend, appr, top] = await Promise.all([
     pool.query('SELECT count(*)::int n FROM visits'),
     pool.query("SELECT count(*)::int n FROM visits WHERE ts >= date_trunc('day', now())"),
     pool.query('SELECT coalesce(sum(clicks),0)::int n FROM ads'),
+    pool.query('SELECT coalesce(sum(tg_clicks),0)::int n FROM ads'),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'pending'"),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'approved'"),
-    pool.query("SELECT id, name, city, gender, clicks FROM ads WHERE status = 'approved' ORDER BY clicks DESC LIMIT 8")
+    pool.query("SELECT id, name, city, gender, clicks, tg_clicks FROM ads WHERE status = 'approved' ORDER BY tg_clicks DESC, clicks DESC LIMIT 8")
   ]);
   res.json({
     visitsTotal: v.rows[0].n,
     visitsToday: vt.rows[0].n,
     clicksTotal: cl.rows[0].n,
+    tgClicksTotal: tgcl.rows[0].n,
     pending: pend.rows[0].n,
     approved: appr.rows[0].n,
     topAds: top.rows
