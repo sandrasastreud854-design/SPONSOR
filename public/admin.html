@@ -94,7 +94,7 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
   </section>
 
   <section>
-    <h3>Топ по кликам</h3>
+    <h3>Топ по кликам в канале</h3>
     <div class="rank" id="top"></div>
   </section>
 
@@ -152,10 +152,10 @@ async function loadStats(){
   const d=await (await api('/api/admin/stats')).json();
   $('#stats').innerHTML=[
     ['Визитов всего',d.visitsTotal],['Визитов сегодня',d.visitsToday],
-    ['Кликов всего',d.clicksTotal],['На модерации',d.pending],['Одобрено',d.approved]
+    ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['На модерации',d.pending],['Одобрено',d.approved]
   ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
   $('#top').innerHTML=d.topAds.length?d.topAds.map((a,i)=>
-    `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city}</div></div><div class="cl">${a.clicks} <span>кликов</span></div></div>`
+    `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city}</div></div><div class="cl">${a.tg_clicks||0} <span>в канале</span></div></div>`
   ).join(''):'<div class="empty">Пока нет данных</div>';
 }
 async function loadQueue(){
@@ -169,7 +169,7 @@ async function loadQueue(){
     else acts=`<button class="btn btn-ghost" onclick="del(${a.id})">Удалить</button>`;
     return `<div class="row">${avatar(a.gender,a.name)}
       <div class="main"><div class="nm">${a.name}, ${a.age} <span class="tag ${a.gender}">${gl}</span></div>
-      <div class="meta">${a.city} · ${a.telegram} · кликов: ${a.clicks}${a.budget?' · МП: '+a.budget:''}</div>
+      <div class="meta">${a.city} · ${a.telegram} · сайт: ${a.clicks} · канал: ${a.tg_clicks||0}${a.budget?' · МП: '+a.budget:''}</div>
       <div class="desc">${a.description}</div></div>
       <div class="acts">${acts}</div></div>`;
   }).join('');
