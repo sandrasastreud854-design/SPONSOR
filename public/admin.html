@@ -118,7 +118,7 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
       <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Текст кнопки</label>
       <input id="pinBtn" value="📝 Разместить объявление" style="width:100%;margin-bottom:14px">
       <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Ссылка</label>
-      <input id="pinUrl" value="https://sponsormp.mooo.com/submit.html" style="width:100%;margin-bottom:14px">
+    <input id="pinUrl" value="https://sponsor-ld48.onrender.com/submit" style="width:100%;margin-bottom:14px">
       <button class="btn btn-gold" id="sendPin">Отправить и закрепить</button>
       <span id="pinMsg" style="display:none;margin-left:10px;font-size:14px"></span>
     </div>
@@ -152,7 +152,7 @@ async function loadStats(){
   const d=await (await api('/api/admin/stats')).json();
   $('#stats').innerHTML=[
     ['Визитов всего',d.visitsTotal],['Визитов сегодня',d.visitsToday],
-    ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['На модерации',d.pending],['Одобрено',d.approved]
+    ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['Переходов «Разместить»',d.pinClicks],['На модерации',d.pending],['Одобрено',d.approved]
   ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
   $('#top').innerHTML=d.topAds.length?d.topAds.map((a,i)=>
     `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city} · ${a.telegram}</div></div><div class="cl">${a.tg_clicks||0} <span>в канале</span></div></div>`
