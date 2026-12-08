@@ -138,7 +138,11 @@ function avatar(g,n){return `<div class="ava ${g}">${(n||'?')[0]}</div>`;}
 async function tryEnter(k){
   KEY=k;
   let r;
-  try{ r=await api('/api/admin/stats'); }catch(e){ $('#gateErr').textContent='Нет связи с сервером'; $('#gateErr').style.display='block'; return; }
+  try{ r=await api('/api/admin/stats'); }
+  catch(e){
+    if(localStorage.getItem('smp_key')){ $('#gate').style.display='none'; $('#dash').style.display='block'; setTimeout(loadAll,1500); return; }
+    $('#gateErr').textContent='Нет связи с сервером'; $('#gateErr').style.display='block'; return;
+  }
   if(r.status===401){ $('#gateErr').textContent='Неверный пароль'; $('#gateErr').style.display='block'; return; }
   localStorage.setItem('smp_key',KEY);
   $('#gate').style.display='none'; $('#dash').style.display='block';
@@ -196,6 +200,14 @@ $('#sendPin').onclick=async()=>{
   }catch(e){ m.style.color='var(--rej)'; m.textContent='Нет связи с сервером'; }
   btn.disabled=false;
 };
+
+// Поля закрепа сохраняются локально, чтобы не слетали после обновления
+['pinText','pinBtn','pinUrl'].forEach(id=>{
+  const el=$('#'+id); if(!el) return;
+  const k='smp_'+id;
+  const saved=localStorage.getItem(k); if(saved!==null) el.value=saved;
+  el.addEventListener('input',()=>localStorage.setItem(k,el.value));
+});
 function loadAll(){loadStats();loadQueue();loadSettings();}
 window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadAll();};
 window.reject =async id=>{await api('/api/admin/ads/'+id+'/reject',{method:'POST'});loadAll();};
