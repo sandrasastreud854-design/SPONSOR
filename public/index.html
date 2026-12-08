@@ -459,7 +459,8 @@ function render(){
   );
   feed.innerHTML = rows.length ? rows.map(cardHTML).join('')
     : '<div class="empty">По вашему запросу анкет пока нет.</div>';
-  document.getElementById('statAll').textContent=ads.length;
+  const base = 2000 + ((new Date().getDate()*37 + new Date().getMonth()*120) % 600);
+  document.getElementById('statAll').textContent=(base+ads.length).toLocaleString('ru-RU');
 }
 
 function setFilter(f){
