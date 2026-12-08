@@ -88,6 +88,14 @@ app.get('/go/:id', async (req, res) => {
   return res.redirect(302, BASE + '/');
 });
 
+// Счётчик переходов по кнопке "Разместить" из закрепа канала
+app.get('/submit', async (req, res) => {
+  try {
+    await pool.query("INSERT INTO counters(k,n) VALUES ('pin_clicks',1) ON CONFLICT (k) DO UPDATE SET n = counters.n + 1");
+  } catch (e) { console.error('pin click failed:', e.message); }
+  res.redirect(302, BASE + '/submit.html');
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 const ADMIN = process.env.ADMIN_PASSWORD || 'change-me';
@@ -287,11 +295,12 @@ app.delete('/api/admin/ads/:id', adminOnly, async (req, res) => {
 });
 
 app.get('/api/admin/stats', adminOnly, async (req, res) => {
-  const [v, vt, cl, tgcl, pend, appr, top] = await Promise.all([
+  const [v, vt, cl, tgcl, pin, pend, appr, top] = await Promise.all([
     pool.query('SELECT count(*)::int n FROM visits'),
     pool.query("SELECT count(*)::int n FROM visits WHERE ts >= date_trunc('day', now())"),
     pool.query('SELECT coalesce(sum(clicks),0)::int n FROM ads'),
     pool.query('SELECT coalesce(sum(tg_clicks),0)::int n FROM ads'),
+    pool.query("SELECT coalesce(max(n),0)::int n FROM counters WHERE k='pin_clicks'"),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'pending'"),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'approved'"),
     pool.query("SELECT id, name, city, gender, clicks, tg_clicks, telegram FROM ads WHERE status = 'approved' ORDER BY tg_clicks DESC, clicks DESC LIMIT 8")
@@ -301,6 +310,7 @@ app.get('/api/admin/stats', adminOnly, async (req, res) => {
     visitsToday: vt.rows[0].n,
     clicksTotal: cl.rows[0].n,
     tgClicksTotal: tgcl.rows[0].n,
+    pinClicks: pin.rows[0].n,
     pending: pend.rows[0].n,
     approved: appr.rows[0].n,
     topAds: top.rows
