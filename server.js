@@ -88,12 +88,15 @@ app.get('/go/:id', async (req, res) => {
   return res.redirect(302, BASE + '/');
 });
 
-// Счётчик переходов по кнопке "Разместить" из закрепа канала
-app.get('/submit', async (req, res) => {
-  try {
-    await pool.query("INSERT INTO counters(k,n) VALUES ('pin_clicks',1) ON CONFLICT (k) DO UPDATE SET n = counters.n + 1");
-  } catch (e) { console.error('pin click failed:', e.message); }
-  res.redirect(302, BASE + '/submit.html');
+
+// Счётчик переходов с канала на сайт (кнопка ведёт на главную с ?from=channel)
+app.get('/', async (req, res) => {
+  if (req.query.from === 'channel') {
+    try {
+      await pool.query("INSERT INTO counters(k,n) VALUES ('pin_clicks',1) ON CONFLICT (k) DO UPDATE SET n = counters.n + 1");
+    } catch (e) { console.error('channel click failed:', e.message); }
+  }
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
