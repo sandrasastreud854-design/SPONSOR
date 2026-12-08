@@ -294,7 +294,7 @@ app.get('/api/admin/stats', adminOnly, async (req, res) => {
     pool.query('SELECT coalesce(sum(tg_clicks),0)::int n FROM ads'),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'pending'"),
     pool.query("SELECT count(*)::int n FROM ads WHERE status = 'approved'"),
-    pool.query("SELECT id, name, city, gender, clicks, tg_clicks FROM ads WHERE status = 'approved' ORDER BY tg_clicks DESC, clicks DESC LIMIT 8")
+    pool.query("SELECT id, name, city, gender, clicks, tg_clicks, telegram FROM ads WHERE status = 'approved' ORDER BY tg_clicks DESC, clicks DESC LIMIT 8")
   ]);
   res.json({
     visitsTotal: v.rows[0].n,
