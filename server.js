@@ -148,8 +148,10 @@ async function postToTelegram(ad) {
   const gl = ad.gender === 'm' ? 'Мужчина' : 'Девушка';
   let text = `${gl}, ${ad.age} · ${ad.city}\n\n${ad.description}`;
   if (ad.gender === 'm' && ad.budget) text += `\n\nМП за встречу: ${ad.budget}`;
-  text += `\n\n✍️ Связаться — кнопка ниже`;
-  const kb = { inline_keyboard: [[{ text: '✍️ Написать автору', url: `${BASE}/go/${ad.id}` }]] };
+  const link = `${BASE}/go/${ad.id}`;
+  const kb = { inline_keyboard: [[{ text: '✍️ Написать автору', url: link }]] };
+  const textBtn  = text + `\n\n✍️ Связаться — кнопка ниже`;      // ветки с кнопкой (0 или 1 фото)
+  const textLink = text + `\n\n✍️ Написать автору: ${link}`;    // медиагруппа (кнопку Telegram не разрешает)
 
   const api = `https://api.telegram.org/bot${token}/`;
   const photos = Array.isArray(ad.photos) ? ad.photos : [];
@@ -159,13 +161,13 @@ async function postToTelegram(ad) {
       await fetch(api + 'sendMessage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, reply_markup: kb })
+        body: JSON.stringify({ chat_id: chat, text: textBtn, disable_web_page_preview: true, reply_markup: kb })
       });
     } else if (photos.length === 1) {
       const blob = dataUrlToBlob(photos[0]);
       const fd = new FormData();
       fd.append('chat_id', chat);
-      fd.append('caption', text);
+      fd.append('caption', textBtn);
       fd.append('reply_markup', JSON.stringify(kb));
       if (blob) fd.append('photo', blob, 'photo.jpg');
       await fetch(api + 'sendPhoto', { method: 'POST', body: fd });
@@ -178,14 +180,10 @@ async function postToTelegram(ad) {
         if (!blob) return;
         const name = 'photo' + i;
         fd.append(name, blob, name + '.jpg');
-        media.push({ type: 'photo', media: 'attach://' + name, ...(media.length === 0 ? { caption: text } : {}) });
+        media.push({ type: 'photo', media: 'attach://' + name, ...(media.length === 0 ? { caption: textLink } : {}) });
       });
       fd.append('media', JSON.stringify(media));
       await fetch(api + 'sendMediaGroup', { method: 'POST', body: fd });
-      await fetch(api + 'sendMessage', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chat, text: '✍️ Написать автору анкеты выше:', reply_markup: kb })
-      });
     }
   } catch (e) {
     console.error('Telegram post failed:', e.message);
