@@ -150,8 +150,7 @@ async function postToTelegram(ad) {
   if (ad.gender === 'm' && ad.budget) text += `\n\nМП за встречу: ${ad.budget}`;
   const link = `${BASE}/go/${ad.id}`;
   const kb = { inline_keyboard: [[{ text: '✍️ Написать автору', url: link }]] };
-  const textBtn  = text + `\n\n✍️ Связаться — кнопка ниже`;      // ветки с кнопкой (0 или 1 фото)
-  const textLink = text + `\n\n✍️ Написать автору: ${link}`;    // медиагруппа (кнопку Telegram не разрешает)
+  const textBtn = text + `\n\n✍️ Связаться — кнопка ниже`;
 
   const api = `https://api.telegram.org/bot${token}/`;
   const photos = Array.isArray(ad.photos) ? ad.photos : [];
@@ -163,7 +162,9 @@ async function postToTelegram(ad) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chat, text: textBtn, disable_web_page_preview: true, reply_markup: kb })
       });
-    } else if (photos.length === 1) {
+    } else {
+      // Одно или несколько фото: Telegram разрешает кнопку только на одиночном фото,
+      // поэтому в канал шлём первое фото + кнопку (остальные фото остаются на сайте).
       const blob = dataUrlToBlob(photos[0]);
       const fd = new FormData();
       fd.append('chat_id', chat);
@@ -171,19 +172,6 @@ async function postToTelegram(ad) {
       fd.append('reply_markup', JSON.stringify(kb));
       if (blob) fd.append('photo', blob, 'photo.jpg');
       await fetch(api + 'sendPhoto', { method: 'POST', body: fd });
-    } else {
-      const fd = new FormData();
-      fd.append('chat_id', chat);
-      const media = [];
-      photos.slice(0, 10).forEach((p, i) => {
-        const blob = dataUrlToBlob(p);
-        if (!blob) return;
-        const name = 'photo' + i;
-        fd.append(name, blob, name + '.jpg');
-        media.push({ type: 'photo', media: 'attach://' + name, ...(media.length === 0 ? { caption: textLink } : {}) });
-      });
-      fd.append('media', JSON.stringify(media));
-      await fetch(api + 'sendMediaGroup', { method: 'POST', body: fd });
     }
   } catch (e) {
     console.error('Telegram post failed:', e.message);
