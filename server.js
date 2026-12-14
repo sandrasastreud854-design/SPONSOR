@@ -372,7 +372,27 @@ app.post('/api/admin/pin', adminOnly, async (req, res) => {
   }
 });
 
+// ── Автомодерация: анкета, провисевшая на модерации дольше AUTO_APPROVE_MIN минут,
+//    сама одобряется и уходит на фронт + в Telegram-канал ──
+const AUTO_APPROVE_MIN = parseInt(process.env.AUTO_APPROVE_MIN, 10) || 30; // можно менять через env на Render
+async function autoModerate() {
+  try {
+    const q = await pool.query(
+      "UPDATE ads SET status='approved', approved_at=now() " +
+      "WHERE status='pending' AND created_at <= now() - make_interval(mins => $1) " +
+      "RETURNING *",
+      [AUTO_APPROVE_MIN]
+    );
+    for (const ad of q.rows) await postToTelegram(ad);
+    if (q.rows.length) console.log('auto-approved', q.rows.length, 'ads');
+  } catch (e) { console.error('autoModerate failed:', e.message); }
+}
+
 const PORT = process.env.PORT || 3000;
 init()
-  .then(() => app.listen(PORT, () => console.log('SponsorMP on :' + PORT)))
+  .then(() => app.listen(PORT, () => {
+    console.log('SponsorMP on :' + PORT);
+    autoModerate();                                    // прогон сразу при старте
+    setInterval(autoModerate, 10 * 60 * 1000);         // и дальше каждые 10 минут
+  }))
   .catch(e => { console.error('DB init failed', e); process.exit(1); });
