@@ -278,7 +278,7 @@ async function loadAccPanel(){
       box.innerHTML=`<div style="margin-bottom:14px"><label style="color:var(--muted);font-size:14px;cursor:pointer"><input type="checkbox" id="flagChk" ${chatsFlagged?'checked':''} style="width:auto;margin-right:7px;vertical-align:middle">показывать только с матом</label></div>`+
         (!list.length?'<div class="empty">Нет сообщений</div>':'<div class="grid">'+list.map(m=>`<div class="row" style="border-color:${m.flagged?'rgba(180,72,60,.5)':'var(--line)'}">
           <div class="main"><div class="meta"><b style="color:var(--text)">@${esc(m.from_login)}</b> → @${esc(m.to_login)} · ${dt(m.created_at)}${m.flagged?` · <span style="color:var(--rej)">мат: ${esc(m.bad)}</span>`:''}</div>
-          <div class="desc">${esc(m.body)}</div></div>
+          <div class="desc">${esc(m.body)}</div>${m.photo?`<img src="${esc(m.photo)}" style="max-width:130px;max-height:130px;border-radius:8px;margin-top:8px;display:block">`:''}</div>
           <div class="acts"><button class="btn btn-ghost" onclick="delMsg(${m.id})">Удалить</button></div></div>`).join('')+'</div>');
       const chk=$('#flagChk'); if(chk) chk.onchange=()=>{chatsFlagged=chk.checked;loadAccPanel();};
     } else if(accView==='broadcasts'){
