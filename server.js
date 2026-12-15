@@ -230,9 +230,10 @@ app.post('/api/ads', async (req, res) => {
   // МП за встречу — только для мужчин
   const bud = gender === 'm' ? String(budget || '').slice(0, 40) : '';
 
+  const me = await currentUser(req); // если залогинен — привяжем анкету к аккаунту
   await pool.query(
-    'INSERT INTO ads(gender, name, age, city, description, telegram, photos, budget) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-    [gender, name.trim(), a, city, description.trim(), telegram.trim(), JSON.stringify(pics), bud]
+    'INSERT INTO ads(gender, name, age, city, description, telegram, photos, budget, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [gender, name.trim(), a, city, description.trim(), telegram.trim(), JSON.stringify(pics), bud, me ? me.id : null]
   );
   res.json({ ok: true });
 });
@@ -358,6 +359,348 @@ app.post('/api/admin/pin', adminOnly, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: 'exception', detail: e.message });
   }
+});
+
+/* ==========================================================================
+   АККАУНТЫ · КАБИНЕТ · ЧАТЫ · РАССЫЛКИ · ТРЕКИНГ · АДМИН-АНАЛИТИКА
+   ========================================================================== */
+
+const SESS_COOKIE = 'sid';
+const SESS_DAYS = 30;
+
+// Простой фильтр мата для подсветки в модерации
+const BADWORDS = ['сука','блять','блядь','хуй','пизд','ебан','ебат','мудак','гандон','шлюх','нахуй','пидор','пидар','долбоеб','уебок','заебал','мраз','ебло','хуе','хуё'];
+function scanBad(text) {
+  const t = String(text || '').toLowerCase().replace(/ё/g, 'е');
+  const found = [];
+  for (const w of BADWORDS) { if (t.includes(w.replace(/ё/g, 'е'))) found.push(w); }
+  return [...new Set(found)];
+}
+
+function parseCookies(req) {
+  const h = req.headers.cookie || ''; const o = {};
+  h.split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
+  return o;
+}
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim().slice(0, 45);
+}
+function cookieSecure(req) { return !/localhost|127\.0\.0\.1/.test(String(req.headers.host || '')); }
+function setSessionCookie(req, res, token) {
+  const parts = [`${SESS_COOKIE}=${token}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${SESS_DAYS * 86400}`];
+  if (cookieSecure(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(req, res) {
+  const parts = [`${SESS_COOKIE}=`, 'HttpOnly', 'Path=/', 'SameSite=Lax', 'Max-Age=0'];
+  if (cookieSecure(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return salt + ':' + crypto.scryptSync(String(pw), salt, 64).toString('hex');
+}
+function verifyPassword(pw, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const h = crypto.scryptSync(String(pw), salt, 64).toString('hex');
+  try { return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(hash, 'hex')); } catch (e) { return false; }
+}
+function pubUser(u) {
+  if (!u) return null;
+  return { id: u.id, login: u.login, gender: u.gender, name: u.name, age: u.age, city: u.city, about: u.about, photo: u.photo, created_at: u.created_at };
+}
+function isOnline(last) { return last ? (Date.now() - new Date(last).getTime() < 5 * 60000) : false; }
+
+async function currentUser(req) {
+  const sid = parseCookies(req)[SESS_COOKIE];
+  if (!sid) return null;
+  const q = await pool.query(
+    "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id " +
+    "WHERE s.token = $1 AND s.ended_at IS NULL AND u.banned = false", [sid]);
+  const u = q.rows[0];
+  if (!u) return null;
+  const last = u.last_seen ? new Date(u.last_seen).getTime() : 0;
+  if (Date.now() - last > 60000) { // обновляем «онлайн» не чаще раза в минуту
+    pool.query("UPDATE users SET last_seen = now() WHERE id = $1", [u.id]).catch(() => {});
+    pool.query("UPDATE sessions SET last_seen = now() WHERE token = $1", [sid]).catch(() => {});
+  }
+  return u;
+}
+async function requireUser(req, res) {
+  const u = await currentUser(req);
+  if (!u) { res.status(401).json({ error: 'auth' }); return null; }
+  return u;
+}
+async function logEvent(userId, kind, target, req) {
+  try {
+    await pool.query("INSERT INTO events(user_id, kind, target, ua) VALUES ($1,$2,$3,$4)",
+      [userId || null, String(kind).slice(0, 40), String(target || '').slice(0, 200), String(req.get('user-agent') || '').slice(0, 200)]);
+  } catch (e) {}
+}
+
+/* ---------- auth ---------- */
+app.post('/api/auth/register', async (req, res) => {
+  const { login, password, gender, name, age, city } = req.body || {};
+  const lg = String(login || '').trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(lg)) return res.status(400).json({ error: 'login' });
+  if (String(password || '').length < 5) return res.status(400).json({ error: 'password' });
+  if (!['m', 'w'].includes(gender))      return res.status(400).json({ error: 'gender' });
+  const a = parseInt(age, 10);
+  const ex = await pool.query("SELECT 1 FROM users WHERE lower(login)=lower($1)", [lg]);
+  if (ex.rows.length) return res.status(409).json({ error: 'exists' });
+  const ins = await pool.query(
+    "INSERT INTO users(login, pass_hash, gender, name, age, city) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
+    [lg, hashPassword(password), gender, String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60)]);
+  const u = ins.rows[0];
+  const token = crypto.randomBytes(24).toString('hex');
+  await pool.query("INSERT INTO sessions(token, user_id, ua, ip) VALUES ($1,$2,$3,$4)",
+    [token, u.id, String(req.get('user-agent') || '').slice(0, 200), clientIp(req)]);
+  setSessionCookie(req, res, token);
+  logEvent(u.id, 'register', lg, req);
+  res.json({ ok: true, user: pubUser(u) });
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { login, password } = req.body || {};
+  const q = await pool.query("SELECT * FROM users WHERE lower(login)=lower($1)", [String(login || '').trim()]);
+  const u = q.rows[0];
+  if (!u || u.banned || !verifyPassword(password, u.pass_hash)) return res.status(401).json({ error: 'bad_credentials' });
+  const token = crypto.randomBytes(24).toString('hex');
+  await pool.query("INSERT INTO sessions(token, user_id, ua, ip) VALUES ($1,$2,$3,$4)",
+    [token, u.id, String(req.get('user-agent') || '').slice(0, 200), clientIp(req)]);
+  await pool.query("UPDATE users SET last_seen = now() WHERE id=$1", [u.id]);
+  setSessionCookie(req, res, token);
+  logEvent(u.id, 'login', u.login, req);
+  res.json({ ok: true, user: pubUser(u) });
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  const sid = parseCookies(req)[SESS_COOKIE];
+  if (sid) {
+    const u = await currentUser(req);
+    await pool.query("UPDATE sessions SET ended_at = now() WHERE token=$1 AND ended_at IS NULL", [sid]);
+    if (u) logEvent(u.id, 'logout', u.login, req);
+  }
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  const u = await currentUser(req);
+  res.json({ user: pubUser(u) });
+});
+
+/* ---------- профиль / кабинет ---------- */
+app.put('/api/me', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const { name, age, city, about, gender, photo } = req.body || {};
+  const a = parseInt(age, 10);
+  let ph = u.photo;
+  if (typeof photo === 'string' && photo.startsWith('data:image/') && photo.length < 1500000) ph = photo;
+  else if (photo === '') ph = '';
+  await pool.query(
+    "UPDATE users SET name=$1, age=$2, city=$3, about=$4, gender=$5, photo=$6 WHERE id=$7",
+    [String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60),
+     String(about || '').slice(0, 600), ['m', 'w'].includes(gender) ? gender : u.gender, ph, u.id]);
+  const q = await pool.query("SELECT * FROM users WHERE id=$1", [u.id]);
+  res.json({ ok: true, user: pubUser(q.rows[0]) });
+});
+
+app.get('/api/me/ads', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query(
+    "SELECT id, gender, name, age, city, description, status, clicks, tg_clicks, photos, budget, created_at " +
+    "FROM ads WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [u.id]);
+  res.json(q.rows);
+});
+
+app.get('/api/me/broadcasts', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query("SELECT id, body, audience, sent_count, flagged, created_at FROM broadcasts WHERE user_id=$1 ORDER BY id DESC LIMIT 100", [u.id]);
+  res.json(q.rows);
+});
+
+/* ---------- каталог пользователей ---------- */
+app.get('/api/users', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const g = ['m', 'w'].includes(req.query.gender) ? req.query.gender : null;
+  const city = req.query.city ? String(req.query.city).slice(0, 60) : null;
+  const params = [u.id]; let where = "id <> $1 AND banned=false";
+  if (g)    { params.push(g);    where += ` AND gender=$${params.length}`; }
+  if (city) { params.push(city); where += ` AND city=$${params.length}`; }
+  const q = await pool.query(
+    `SELECT id, login, gender, name, age, city, photo, last_seen FROM users WHERE ${where} ORDER BY last_seen DESC NULLS LAST LIMIT 100`, params);
+  res.json(q.rows.map(r => ({ id: r.id, login: r.login, gender: r.gender, name: r.name, age: r.age, city: r.city, photo: r.photo, online: isOnline(r.last_seen) })));
+});
+
+/* ---------- чаты ---------- */
+app.get('/api/chats', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query(
+    `SELECT CASE WHEN from_id=$1 THEN to_id ELSE from_id END AS uid,
+            max(id) AS last_id,
+            count(*) FILTER (WHERE to_id=$1 AND read_at IS NULL) AS unread
+     FROM messages WHERE from_id=$1 OR to_id=$1
+     GROUP BY uid ORDER BY last_id DESC LIMIT 100`, [u.id]);
+  const out = [];
+  for (const r of q.rows) {
+    const uq = await pool.query("SELECT id, login, name, gender, photo, last_seen FROM users WHERE id=$1", [r.uid]);
+    const o = uq.rows[0] || { id: r.uid, name: '—' };
+    const lm = await pool.query("SELECT body, from_id FROM messages WHERE id=$1", [r.last_id]);
+    out.push({
+      user: { id: o.id, login: o.login, name: o.name, gender: o.gender, photo: o.photo, online: isOnline(o.last_seen) },
+      unread: Number(r.unread) || 0,
+      last: lm.rows[0] ? { body: lm.rows[0].body, mine: lm.rows[0].from_id === u.id } : null
+    });
+  }
+  res.json(out);
+});
+
+app.get('/api/chats/:uid', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10);
+  if (!other) return res.status(400).json({ error: 'uid' });
+  const after = parseInt(req.query.after, 10) || 0;
+  const q = await pool.query(
+    "SELECT id, from_id, body, created_at FROM messages " +
+    "WHERE ((from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)) AND id > $3 ORDER BY id ASC LIMIT 300",
+    [u.id, other, after]);
+  await pool.query("UPDATE messages SET read_at=now() WHERE to_id=$1 AND from_id=$2 AND read_at IS NULL", [u.id, other]);
+  res.json(q.rows.map(m => ({ id: m.id, body: m.body, mine: m.from_id === u.id, at: m.created_at })));
+});
+
+app.post('/api/chats/:uid', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10);
+  if (!other || other === u.id) return res.status(400).json({ error: 'uid' });
+  const body = String((req.body || {}).body || '').trim().slice(0, 2000);
+  if (!body) return res.status(400).json({ error: 'empty' });
+  const t = await pool.query("SELECT 1 FROM users WHERE id=$1 AND banned=false", [other]);
+  if (!t.rows.length) return res.status(404).json({ error: 'no_user' });
+  const bad = scanBad(body);
+  const ins = await pool.query(
+    "INSERT INTO messages(from_id, to_id, body, flagged, bad) VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at",
+    [u.id, other, body, bad.length > 0, bad.join(',')]);
+  logEvent(u.id, 'message', 'to:' + other, req);
+  res.json({ ok: true, id: ins.rows[0].id, at: ins.rows[0].created_at });
+});
+
+/* ---------- рассылки ---------- */
+app.post('/api/broadcasts', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const body = String((req.body || {}).body || '').trim().slice(0, 1000);
+  const audience = ['all', 'm', 'w'].includes((req.body || {}).audience) ? req.body.audience : 'all';
+  if (body.length < 3) return res.status(400).json({ error: 'empty' });
+  const recent = await pool.query("SELECT 1 FROM broadcasts WHERE user_id=$1 AND created_at > now() - interval '60 minutes' LIMIT 1", [u.id]);
+  if (recent.rows.length) return res.status(429).json({ error: 'rate', msg: 'Рассылку можно отправлять раз в час' });
+  const cntQ = await pool.query(
+    audience === 'all' ? "SELECT count(*)::int n FROM users WHERE id<>$1 AND banned=false"
+                       : "SELECT count(*)::int n FROM users WHERE id<>$1 AND banned=false AND gender=$2",
+    audience === 'all' ? [u.id] : [u.id, audience]);
+  const bad = scanBad(body);
+  const ins = await pool.query(
+    "INSERT INTO broadcasts(user_id, body, audience, sent_count, flagged, bad) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at",
+    [u.id, body, audience, cntQ.rows[0].n, bad.length > 0, bad.join(',')]);
+  logEvent(u.id, 'broadcast', audience, req);
+  res.json({ ok: true, id: ins.rows[0].id, reach: cntQ.rows[0].n });
+});
+
+app.get('/api/broadcasts/feed', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query(
+    "SELECT b.id, b.body, b.audience, b.created_at, u.login AS from_login, u.name AS from_name, u.id AS from_id " +
+    "FROM broadcasts b JOIN users u ON u.id=b.user_id " +
+    "WHERE b.user_id<>$1 AND (b.audience='all' OR b.audience=$2) ORDER BY b.id DESC LIMIT 100", [u.id, u.gender]);
+  res.json(q.rows);
+});
+
+/* ---------- трекинг событий ---------- */
+app.post('/api/track', async (req, res) => {
+  const u = await currentUser(req);
+  const { kind, target } = req.body || {};
+  const allowed = ['page_view', 'open_ad', 'click_submit', 'click_write', 'open_auth', 'click_cta', 'search', 'filter', 'open_chat', 'send_message'];
+  if (!allowed.includes(kind)) return res.json({ ok: false });
+  await logEvent(u ? u.id : null, kind, target, req);
+  res.json({ ok: true });
+});
+
+/* ---------- админ: аналитика ---------- */
+app.get('/api/admin/overview', adminOnly, async (req, res) => {
+  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged] = await Promise.all([
+    pool.query("SELECT count(*)::int n FROM users"),
+    pool.query("SELECT count(*)::int n FROM users WHERE last_seen > now() - interval '5 minutes'"),
+    pool.query("SELECT count(*)::int n FROM users WHERE created_at >= date_trunc('day', now())"),
+    pool.query("SELECT count(*)::int n FROM sessions WHERE created_at >= date_trunc('day', now())"),
+    pool.query("SELECT count(*)::int n FROM messages WHERE created_at >= date_trunc('day', now())"),
+    pool.query("SELECT count(*)::int n FROM broadcasts WHERE created_at >= date_trunc('day', now())"),
+    pool.query("SELECT count(*)::int n FROM messages WHERE flagged=true")
+  ]);
+  res.json({
+    users: usr.rows[0].n, online: online.rows[0].n, newToday: newToday.rows[0].n,
+    sessionsToday: sessToday.rows[0].n, messagesToday: msgToday.rows[0].n,
+    broadcastsToday: bcToday.rows[0].n, flaggedMessages: flagged.rows[0].n
+  });
+});
+
+app.get('/api/admin/users', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT u.id, u.login, u.name, u.gender, u.age, u.city, u.banned, u.created_at, u.last_seen, " +
+    "(SELECT count(*) FROM ads a WHERE a.user_id=u.id)::int AS ads, " +
+    "(SELECT count(*) FROM messages m WHERE m.from_id=u.id)::int AS msgs, " +
+    "(SELECT count(*) FROM broadcasts b WHERE b.user_id=u.id)::int AS bcasts " +
+    "FROM users u ORDER BY u.created_at DESC LIMIT 500");
+  res.json(q.rows.map(r => ({ ...r, online: isOnline(r.last_seen) })));
+});
+
+app.post('/api/admin/users/:id/ban', adminOnly, async (req, res) => {
+  const ban = !(req.body && req.body.ban === false);
+  await pool.query("UPDATE users SET banned=$1 WHERE id=$2", [ban, req.params.id]);
+  if (ban) await pool.query("UPDATE sessions SET ended_at=now() WHERE user_id=$1 AND ended_at IS NULL", [req.params.id]);
+  res.json({ ok: true, banned: ban });
+});
+
+app.get('/api/admin/sessions', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT s.created_at, s.last_seen, s.ended_at, s.ua, s.ip, u.login " +
+    "FROM sessions s JOIN users u ON u.id=s.user_id ORDER BY s.created_at DESC LIMIT 300");
+  res.json(q.rows.map(r => ({ login: r.login, created_at: r.created_at, last_seen: r.last_seen, ended_at: r.ended_at, active: !r.ended_at, ua: r.ua, ip: r.ip })));
+});
+
+app.get('/api/admin/messages', adminOnly, async (req, res) => {
+  const onlyFlagged = req.query.flagged === '1';
+  const q = await pool.query(
+    "SELECT m.id, m.body, m.flagged, m.bad, m.created_at, f.login AS from_login, t.login AS to_login " +
+    "FROM messages m JOIN users f ON f.id=m.from_id JOIN users t ON t.id=m.to_id " +
+    (onlyFlagged ? "WHERE m.flagged=true " : "") + "ORDER BY m.id DESC LIMIT 300");
+  res.json(q.rows);
+});
+
+app.delete('/api/admin/messages/:id', adminOnly, async (req, res) => {
+  await pool.query("DELETE FROM messages WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/broadcasts', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT b.id, b.body, b.audience, b.sent_count, b.flagged, b.bad, b.created_at, u.login " +
+    "FROM broadcasts b JOIN users u ON u.id=b.user_id ORDER BY b.id DESC LIMIT 200");
+  res.json(q.rows);
+});
+
+app.get('/api/admin/events', adminOnly, async (req, res) => {
+  const kind = req.query.kind ? String(req.query.kind).slice(0, 40) : null;
+  const params = []; let where = '';
+  if (kind) { params.push(kind); where = "WHERE e.kind=$1 "; }
+  const q = await pool.query(
+    "SELECT e.id, e.kind, e.target, e.created_at, u.login FROM events e LEFT JOIN users u ON u.id=e.user_id " +
+    where + "ORDER BY e.id DESC LIMIT 300", params);
+  res.json(q.rows);
+});
+
+app.get('/api/admin/events/summary', adminOnly, async (req, res) => {
+  const q = await pool.query("SELECT kind, count(*)::int n FROM events GROUP BY kind ORDER BY n DESC");
+  res.json(q.rows);
 });
 
 // ── Автомодерация: анкета, провисевшая на модерации дольше AUTO_APPROVE_MIN минут,
