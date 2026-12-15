@@ -61,6 +61,8 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
 .tab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
 .tab.active{color:var(--gold);border-color:var(--gold-dim)}
 .logout{margin-left:auto}
+.atab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.atab.active{color:var(--gold);border-color:var(--gold-dim)}
 </style>
 </head>
 <body>
@@ -123,6 +125,18 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
       <span id="pinMsg" style="display:none;margin-left:10px;font-size:14px"></span>
     </div>
   </section>
+
+  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0 26px">
+  <h1 style="margin-bottom:16px">Аккаунты и активность</h1>
+  <div class="stats" id="accStats"></div>
+  <div class="topbar" id="accNav">
+    <button class="atab active" data-a="users">Пользователи</button>
+    <button class="atab" data-a="chats">Чаты (модерация)</button>
+    <button class="atab" data-a="broadcasts">Рассылки</button>
+    <button class="atab" data-a="sessions">Сессии</button>
+    <button class="atab" data-a="events">События · клики</button>
+  </div>
+  <section><div id="accPanel"><div class="empty">Загрузка…</div></div></section>
 </div>
 
 <script>
@@ -208,7 +222,67 @@ $('#sendPin').onclick=async()=>{
   const saved=localStorage.getItem(k); if(saved!==null) el.value=saved;
   el.addEventListener('input',()=>localStorage.setItem(k,el.value));
 });
-function loadAll(){loadStats();loadQueue();loadSettings();}
+function loadAll(){loadStats();loadQueue();loadSettings();loadAccStats();loadAccPanel();}
+
+/* ===== Аккаунты и активность ===== */
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function online(b){return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${b?'var(--ok)':'#5a5346'};margin-right:5px"></span>`;}
+function dt(s){ if(!s)return '—'; const d=new Date(s); if(isNaN(d))return '—'; return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+let accView='users', chatsFlagged=false;
+
+async function loadAccStats(){
+  try{
+    const d=await (await api('/api/admin/overview')).json();
+    $('#accStats').innerHTML=[
+      ['Пользователей',d.users],['Онлайн сейчас',d.online],['Новых сегодня',d.newToday],
+      ['Входов сегодня',d.sessionsToday],['Сообщений сегодня',d.messagesToday],['Рассылок сегодня',d.broadcastsToday],['Сообщений с матом',d.flaggedMessages]
+    ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
+  }catch(e){}
+}
+async function loadAccPanel(){
+  const box=$('#accPanel'); if(!box)return; box.innerHTML='<div class="empty">Загрузка…</div>';
+  try{
+    if(accView==='users'){
+      const list=await (await api('/api/admin/users')).json();
+      box.innerHTML = !list.length ? '<div class="empty">Нет пользователей</div>' :
+        '<div class="grid">'+list.map(u=>`<div class="row">${avatar(u.gender,u.name||u.login)}
+          <div class="main"><div class="nm">${online(u.online)}${esc(u.name||u.login)} <span style="color:var(--muted);font-weight:400">@${esc(u.login)}</span>${u.banned?' <span class="tag" style="background:rgba(180,72,60,.15);color:var(--rej)">бан</span>':''}</div>
+          <div class="meta">${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''} · рег: ${dt(u.created_at)} · заход: ${dt(u.last_seen)}</div>
+          <div class="meta">анкет: ${u.ads} · сообщений: ${u.msgs} · рассылок: ${u.bcasts}</div></div>
+          <div class="acts"><button class="btn ${u.banned?'btn-ok':'btn-rej'}" onclick="banUser(${u.id},${u.banned?'false':'true'})">${u.banned?'Разбанить':'Бан'}</button></div></div>`).join('')+'</div>';
+    } else if(accView==='chats'){
+      const list=await (await api('/api/admin/messages'+(chatsFlagged?'?flagged=1':''))).json();
+      box.innerHTML=`<div style="margin-bottom:14px"><label style="color:var(--muted);font-size:14px;cursor:pointer"><input type="checkbox" id="flagChk" ${chatsFlagged?'checked':''} style="width:auto;margin-right:7px;vertical-align:middle">показывать только с матом</label></div>`+
+        (!list.length?'<div class="empty">Нет сообщений</div>':'<div class="grid">'+list.map(m=>`<div class="row" style="border-color:${m.flagged?'rgba(180,72,60,.5)':'var(--line)'}">
+          <div class="main"><div class="meta"><b style="color:var(--text)">@${esc(m.from_login)}</b> → @${esc(m.to_login)} · ${dt(m.created_at)}${m.flagged?` · <span style="color:var(--rej)">мат: ${esc(m.bad)}</span>`:''}</div>
+          <div class="desc">${esc(m.body)}</div></div>
+          <div class="acts"><button class="btn btn-ghost" onclick="delMsg(${m.id})">Удалить</button></div></div>`).join('')+'</div>');
+      const chk=$('#flagChk'); if(chk) chk.onchange=()=>{chatsFlagged=chk.checked;loadAccPanel();};
+    } else if(accView==='broadcasts'){
+      const list=await (await api('/api/admin/broadcasts')).json();
+      box.innerHTML=!list.length?'<div class="empty">Нет рассылок</div>':'<div class="grid">'+list.map(b=>`<div class="row" style="border-color:${b.flagged?'rgba(180,72,60,.5)':'var(--line)'}">
+        <div class="main"><div class="meta"><b style="color:var(--text)">@${esc(b.login)}</b> · кому: ${b.audience==='all'?'всем':(b.audience==='m'?'мужчинам':'девушкам')} · охват: ${b.sent_count} · ${dt(b.created_at)}${b.flagged?` · <span style="color:var(--rej)">мат: ${esc(b.bad)}</span>`:''}</div>
+        <div class="desc">${esc(b.body)}</div></div></div>`).join('')+'</div>';
+    } else if(accView==='sessions'){
+      const list=await (await api('/api/admin/sessions')).json();
+      box.innerHTML=!list.length?'<div class="empty">Нет сессий</div>':'<div class="grid">'+list.map(s=>`<div class="row">
+        <div class="main"><div class="nm">${online(s.active)}@${esc(s.login)}</div>
+        <div class="meta">вход: ${dt(s.created_at)} · актив: ${dt(s.last_seen)}${s.ended_at?' · выход: '+dt(s.ended_at):' · <span style="color:var(--ok)">активна</span>'}</div>
+        <div class="meta" style="font-size:12px">${esc((s.ua||'').slice(0,60))} · ${esc(s.ip||'')}</div></div></div>`).join('')+'</div>';
+    } else if(accView==='events'){
+      const [sum,rec]=await Promise.all([ (await api('/api/admin/events/summary')).json(), (await api('/api/admin/events')).json() ]);
+      const names={page_view:'Открытий страниц',open_ad:'Открытий анкет',click_submit:'«Подать» клик',click_write:'«Написать» клик',open_auth:'Вход/рег. клик',click_cta:'Клик по баннеру рег.',register:'Регистраций',login:'Входов',logout:'Выходов',message:'Сообщений',broadcast:'Рассылок',open_chat:'Открытий чата',send_message:'Отправок',search:'Поиск',filter:'Фильтр'};
+      box.innerHTML='<div class="stats">'+(sum.length?sum.map(s=>`<div class="stat"><b>${s.n}</b><span>${names[s.kind]||esc(s.kind)}</span></div>`).join(''):'<div class="empty">Нет событий</div>')+'</div>'+
+        '<h3 style="margin:18px 0 12px">Последние события</h3>'+(!rec.length?'<div class="empty">Пусто</div>':'<div class="rank">'+rec.map(e=>`<div class="r"><div style="flex:1"><b style="color:var(--text)">${names[e.kind]||esc(e.kind)}</b> ${e.target?`<span style="color:var(--muted)">${esc(e.target)}</span>`:''}</div><div style="color:var(--muted);font-size:13px">${e.login?'@'+esc(e.login):'гость'} · ${dt(e.created_at)}</div></div>`).join('')+'</div>');
+    }
+  }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
+}
+document.querySelectorAll('.atab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.atab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); accView=t.dataset.a; loadAccPanel();
+});
+window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); loadAccStats(); };
+window.delMsg=async id=>{ if(confirm('Удалить сообщение?')){ await api('/api/admin/messages/'+id,{method:'DELETE'}); loadAccPanel(); } };
 window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadAll();};
 window.reject =async id=>{await api('/api/admin/ads/'+id+'/reject',{method:'POST'});loadAll();};
 window.del    =async id=>{if(confirm('Удалить анкету безвозвратно?')){await api('/api/admin/ads/'+id,{method:'DELETE'});loadAll();}};
