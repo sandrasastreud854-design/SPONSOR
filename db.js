@@ -55,13 +55,87 @@ async function init() {
       expires_at TIMESTAMPTZ NOT NULL
     );
 
-    ALTER TABLE ads ADD COLUMN IF NOT EXISTS photos JSONB NOT NULL DEFAULT '[]';
-    ALTER TABLE ads ADD COLUMN IF NOT EXISTS budget TEXT NOT NULL DEFAULT '';
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS photos    JSONB NOT NULL DEFAULT '[]';
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS budget    TEXT  NOT NULL DEFAULT '';
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS tg_clicks INT   NOT NULL DEFAULT 0;
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS user_id   INT;
 
     CREATE TABLE IF NOT EXISTS settings (
       k TEXT PRIMARY KEY,
       v TEXT NOT NULL DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS counters (
+      k TEXT PRIMARY KEY,
+      n INT NOT NULL DEFAULT 0
+    );
+
+    -- ── Аккаунты ──
+    CREATE TABLE IF NOT EXISTS users (
+      id         SERIAL PRIMARY KEY,
+      login      TEXT UNIQUE NOT NULL,
+      pass_hash  TEXT NOT NULL,
+      gender     TEXT,
+      name       TEXT,
+      age        INT,
+      city       TEXT,
+      about      TEXT DEFAULT '',
+      photo      TEXT DEFAULT '',
+      banned     BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen  TIMESTAMPTZ
+    );
+
+    -- ── Сессии (вход/выход, онлайн-статус) ──
+    CREATE TABLE IF NOT EXISTS sessions (
+      token      TEXT PRIMARY KEY,
+      user_id    INT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      ended_at   TIMESTAMPTZ,
+      ua         TEXT,
+      ip         TEXT
+    );
+
+    -- ── Личные сообщения (чаты) ──
+    CREATE TABLE IF NOT EXISTS messages (
+      id         SERIAL PRIMARY KEY,
+      from_id    INT NOT NULL,
+      to_id      INT NOT NULL,
+      body       TEXT NOT NULL,
+      flagged    BOOLEAN NOT NULL DEFAULT false,
+      bad        TEXT DEFAULT '',
+      read_at    TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    -- ── Рассылки ──
+    CREATE TABLE IF NOT EXISTS broadcasts (
+      id         SERIAL PRIMARY KEY,
+      user_id    INT NOT NULL,
+      body       TEXT NOT NULL,
+      audience   TEXT NOT NULL DEFAULT 'all',
+      sent_count INT NOT NULL DEFAULT 0,
+      flagged    BOOLEAN NOT NULL DEFAULT false,
+      bad        TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    -- ── События / клики (аналитика) ──
+    CREATE TABLE IF NOT EXISTS events (
+      id         SERIAL PRIMARY KEY,
+      user_id    INT,
+      kind       TEXT NOT NULL,
+      target     TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      ua         TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_msg_pair    ON messages (from_id, to_id);
+    CREATE INDEX IF NOT EXISTS idx_msg_to      ON messages (to_id);
+    CREATE INDEX IF NOT EXISTS idx_sess_user   ON sessions (user_id);
+    CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id);
+    CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
   await pool.query("INSERT INTO settings(k,v) VALUES ('channel_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.CHANNEL_TG || '']);
