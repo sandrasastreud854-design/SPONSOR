@@ -449,7 +449,7 @@ function cardHTML(a){
     <div class="c-top">
       <div class="ava ${a.g}">${a.name[0]||'?'}</div>
       <div>
-        <div class="c-name">${a.name}, ${a.age}</div>
+        <div class="c-name">${a.name}, ${a.age}${a.demo?' <span style="font-size:11px;font-weight:700;color:var(--gold);background:rgba(201,162,75,.15);padding:2px 7px;border-radius:10px;vertical-align:middle">Пример</span>':''}</div>
         <div class="c-meta">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.6-7-11a7 7 0 1114 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           ${a.city}
@@ -460,10 +460,12 @@ function cardHTML(a){
     ${a.budget ? `<div class="c-budget">МП за встречу · ${a.budget}</div>` : ''}
     <p class="c-desc">${a.desc}</p>
     <div class="c-foot">
-      <a class="tg" data-id="${a.id}" href="https://t.me/${a.tg.replace('@','')}" target="_blank" rel="noopener">
+      ${a.demo
+        ? `<span class="tg" style="cursor:default;opacity:.7">Демонстрационная анкета</span>`
+        : `<a class="tg" data-id="${a.id}" href="https://t.me/${a.tg.replace('@','')}" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 14.3l.2 4.2c.4 0 .6-.2.8-.4l2-1.9 4.1 3c.75.4 1.3.2 1.5-.7l2.7-12.6c.3-1.1-.4-1.6-1.1-1.3L3.3 10.6c-1.1.4-1.1 1-.2 1.3l4.5 1.4L18 6.6c.5-.3.9-.1.5.2z"/></svg>
         ${a.tg}
-      </a>
+      </a>`}
       <span class="c-time">${a.time}</span>
     </div>
   </article>`;
@@ -543,15 +545,19 @@ function openAd(id){
 
   const ava=document.getElementById('adAva');
   ava.className='ava '+a.g; ava.textContent=a.name[0]||'?';
-  document.getElementById('adName').textContent=a.name+', '+a.age;
+  document.getElementById('adName').textContent=a.name+', '+a.age+(a.demo?' · пример':'');
   document.getElementById('adCity').innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.6-7-11a7 7 0 1114 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> '+a.city;
   const tag=document.getElementById('adTag'); tag.className='tag '+a.g; tag.textContent=gl;
   const bud=document.getElementById('adBudget');
   if(a.budget){ bud.textContent='МП за встречу · '+a.budget; bud.style.display='block'; } else bud.style.display='none';
   document.getElementById('adDesc').textContent=a.desc;
   const tgBtn=document.getElementById('adTg');
-  tgBtn.href='https://t.me/'+a.tg.replace('@','');
-  tgBtn.onclick=()=>{ try{ navigator.sendBeacon('/api/ads/'+a.id+'/click'); }catch(_){} };
+  if(a.demo){ tgBtn.style.display='none'; }
+  else {
+    tgBtn.style.display='';
+    tgBtn.href='https://t.me/'+a.tg.replace('@','');
+    tgBtn.onclick=()=>{ try{ navigator.sendBeacon('/api/ads/'+a.id+'/click'); }catch(_){} };
+  }
 
   adModal.classList.add('open'); document.body.style.overflow='hidden';
 }
@@ -560,7 +566,7 @@ function openAd(id){
 async function loadAds(){
   try{
     const d=await (await fetch('/api/ads')).json();
-    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,photos:a.photos||[],budget:a.budget||'',time:timeAgo(a.created_at)}));
+    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,photos:a.photos||[],budget:a.budget||'',demo:!!a.is_demo,time:timeAgo(a.created_at)}));
   }catch(e){ ads=[]; }
   render();
 }
