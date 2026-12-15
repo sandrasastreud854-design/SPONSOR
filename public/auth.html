@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход и регистрация · SponsorMP</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#15110D;--card:#211A14;--card-2:#2A2119;--gold:#C9A24B;--gold-dim:#9A7E3C;--text:#EDE6DB;--muted:#AEA08C;--line:#352B20;--male:#5B7A99;--female:#C27B7B;--ok:#3E9D6E;--rej:#B4483C;--radius:14px;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Manrope',system-ui,Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+a{color:inherit;text-decoration:none}
+.logo{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.logo .mark{width:40px;height:40px;border-radius:11px;background:var(--gold);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:22px;font-family:Georgia,serif}
+.logo .txt{font-size:22px;font-weight:700}.logo .txt b{color:var(--gold)}
+.card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 24px}
+.tabs{display:flex;gap:8px;margin-bottom:20px;background:var(--card-2);border-radius:12px;padding:5px}
+.tabs button{flex:1;padding:10px;border:none;background:none;color:var(--muted);font-family:inherit;font-weight:700;font-size:15px;border-radius:9px;cursor:pointer}
+.tabs button.on{background:var(--gold);color:var(--bg)}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px;font-weight:600}
+input,select{width:100%;background:var(--card-2);border:1px solid var(--line);border-radius:11px;color:var(--text);font-family:inherit;font-size:15px;padding:12px 13px;outline:none}
+input:focus,select:focus{border-color:var(--gold-dim)}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.gender{display:flex;gap:10px}
+.gender button{flex:1;padding:11px;border:1px solid var(--line);background:var(--card-2);color:var(--muted);border-radius:11px;font-family:inherit;font-weight:700;cursor:pointer;font-size:14px}
+.gender button.on[data-g="m"]{border-color:var(--male);color:#cfe0ef;background:rgba(91,122,153,.16)}
+.gender button.on[data-g="w"]{border-color:var(--female);color:#f0d4d4;background:rgba(194,123,123,.16)}
+.btn{width:100%;margin-top:20px;padding:14px;border:none;border-radius:12px;background:var(--gold);color:var(--bg);font-family:inherit;font-weight:800;font-size:16px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:default}
+.err{color:var(--rej);font-size:14px;margin-top:12px;min-height:18px;text-align:center}
+.hide{display:none}
+.back{margin-top:18px;color:var(--muted);font-size:14px;text-align:center}
+.back a:hover{color:var(--gold)}
+.perks{color:var(--muted);font-size:12.5px;line-height:1.6;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.perks b{color:var(--gold)}
+.note{font-size:11.5px;color:#7A6E5D;margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+  <a class="logo" href="/"><div class="mark">S</div><div class="txt">Sponsor<b>MP</b></div></a>
+
+  <div class="card">
+    <div class="tabs">
+      <button id="tabLogin" class="on">Вход</button>
+      <button id="tabReg">Регистрация</button>
+    </div>
+
+    <!-- ВХОД -->
+    <form id="formLogin">
+      <label>Логин</label>
+      <input id="lLogin" autocomplete="username" placeholder="ваш логин">
+      <label>Пароль</label>
+      <input id="lPass" type="password" autocomplete="current-password" placeholder="пароль">
+      <button class="btn" type="submit">Войти</button>
+      <div class="err" id="lErr"></div>
+    </form>
+
+    <!-- РЕГИСТРАЦИЯ -->
+    <form id="formReg" class="hide">
+      <label>Логин <span style="color:#7A6E5D">(латиница, от 3 символов)</span></label>
+      <input id="rLogin" autocomplete="username" placeholder="например sponsor_max">
+      <label>Пароль <span style="color:#7A6E5D">(от 5 символов)</span></label>
+      <input id="rPass" type="password" autocomplete="new-password" placeholder="придумайте пароль">
+      <label>Вы</label>
+      <div class="gender" id="rGender">
+        <button type="button" data-g="w">Девушка</button>
+        <button type="button" data-g="m">Мужчина</button>
+      </div>
+      <label>Имя</label>
+      <input id="rName" placeholder="как к вам обращаться">
+      <div class="row">
+        <div><label>Возраст</label><input id="rAge" type="number" min="18" max="99" placeholder="18+"></div>
+        <div><label>Город</label><input id="rCity" placeholder="Москва"></div>
+      </div>
+      <button class="btn" type="submit">Создать кабинет</button>
+      <div class="err" id="rErr"></div>
+      <div class="perks">
+        <b>Зачем кабинет:</b> больше анкет и внимания, личные чаты прямо на сайте, свои рассылки.
+        Без паспорта и лишних данных — только логин и пароль.
+        <div class="note">Переписка на сайте проверяется модерацией. Не переводите предоплату до личной встречи.</div>
+      </div>
+    </form>
+  </div>
+
+  <div class="back"><a href="/">← на сайт</a></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let g = null;
+
+$('#tabLogin').onclick = () => { $('#tabLogin').classList.add('on'); $('#tabReg').classList.remove('on'); $('#formLogin').classList.remove('hide'); $('#formReg').classList.add('hide'); };
+$('#tabReg').onclick   = () => { $('#tabReg').classList.add('on'); $('#tabLogin').classList.remove('on'); $('#formReg').classList.remove('hide'); $('#formLogin').classList.add('hide'); };
+
+$('#rGender').addEventListener('click', e => {
+  const b = e.target.closest('button[data-g]'); if (!b) return;
+  g = b.dataset.g;
+  [...$('#rGender').children].forEach(x => x.classList.toggle('on', x === b));
+});
+
+$('#formLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('#lErr').textContent = '';
+  const r = await fetch('/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ login: $('#lLogin').value.trim(), password: $('#lPass').value }) });
+  if (r.ok) { location.href = '/cabinet.html'; return; }
+  $('#lErr').textContent = 'Неверный логин или пароль';
+});
+
+$('#formReg').addEventListener('submit', async e => {
+  e.preventDefault(); $('#rErr').textContent = '';
+  if (!g) { $('#rErr').textContent = 'Выберите: девушка или мужчина'; return; }
+  const body = {
+    login: $('#rLogin').value.trim(), password: $('#rPass').value, gender: g,
+    name: $('#rName').value.trim(), age: $('#rAge').value, city: $('#rCity').value.trim()
+  };
+  const r = await fetch('/api/auth/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  if (r.ok) { location.href = '/cabinet.html'; return; }
+  const d = await r.json().catch(() => ({}));
+  const map = { login:'Логин: латиница/цифры, 3–20 символов', password:'Пароль слишком короткий (мин. 5)', gender:'Выберите пол', exists:'Такой логин уже занят' };
+  $('#rErr').textContent = map[d.error] || 'Не удалось зарегистрироваться';
+});
+
+// если уже вошёл — сразу в кабинет
+fetch('/api/auth/me').then(r => r.json()).then(d => { if (d && d.user) location.href = '/cabinet.html'; }).catch(()=>{});
+</script>
+</body>
+</html>
