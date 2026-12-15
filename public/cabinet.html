@@ -102,6 +102,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
     <button data-pane="profile" class="on">Профиль</button>
     <button data-pane="chats">Чаты <span class="badge hide" id="chatsBadge">0</span></button>
     <button data-pane="people">Люди</button>
+    <button data-pane="viewers">Кто смотрел <span class="badge hide" id="viewersBadge">0</span></button>
     <button data-pane="broadcasts">Рассылки</button>
     <button data-pane="ads">Мои объявления</button>
   </div>
@@ -162,6 +163,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
     <div class="ulist" id="people"></div>
   </section>
 
+  <!-- КТО СМОТРЕЛ -->
+  <section class="pane" id="pane-viewers">
+    <h2>Кто смотрел вашу анкету</h2>
+    <div id="viewers"><div class="muted">Пока никто не открывал вашу анкету.</div></div>
+  </section>
+
   <!-- РАССЫЛКИ -->
   <section class="pane" id="pane-broadcasts">
     <h2>Рассылка</h2>
@@ -185,6 +192,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
     <div id="myAds"><div class="muted">Загрузка…</div></div>
   </section>
 
+</div>
+
+<!-- Модалка профиля -->
+<div id="profModal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
+  <div id="profCard" style="background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:380px;width:100%;overflow:hidden;max-height:90vh;overflow-y:auto"></div>
 </div>
 
 <script>
@@ -239,6 +251,7 @@ document.querySelector('.tabbar').addEventListener('click',e=>{
   $('#pane-'+b.dataset.pane).classList.add('on');
   if(b.dataset.pane==='chats') loadConvs();
   if(b.dataset.pane==='people') loadPeople();
+  if(b.dataset.pane==='viewers') loadViewers();
   if(b.dataset.pane==='broadcasts') loadFeed();
   if(b.dataset.pane==='ads') loadAds();
 });
@@ -250,7 +263,7 @@ async function loadPeople(){
   const list=await (await fetch('/api/users?'+qs)).json();
   const box=$('#people');
   if(!list.length){ box.innerHTML='<div class="muted">Никого не найдено.</div>'; return; }
-  box.innerHTML=list.map(u=>`<div class="ucard">
+  box.innerHTML=list.map(u=>`<div class="ucard" data-uid="${u.id}" style="cursor:pointer">
      ${u.photo?`<img class="cover" src="${esc(u.photo)}" alt="">`:`<div class="cover">${initials(u.name||u.login)}</div>`}
      <div class="info"><div class="nm">${esc(u.name||u.login)}</div>
        <div class="mt"><span class="dot ${u.online?'on':''}"></span>${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''}</div></div>
@@ -258,10 +271,57 @@ async function loadPeople(){
    </div>`).join('');
 }
 $('#flGender').onchange=loadPeople; $('#flCity').addEventListener('input',()=>{clearTimeout(window._ft);window._ft=setTimeout(loadPeople,400);});
-$('#people').addEventListener('click',e=>{const b=e.target.closest('button[data-uid]');if(!b)return;
-  switchTab('chats'); openChat(+b.dataset.uid, b.dataset.nm);});
+$('#people').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-uid]');
+  if(b){ switchTab('chats'); openChat(+b.dataset.uid, b.dataset.nm); return; }
+  const card=e.target.closest('.ucard[data-uid]'); if(card) openProfile(+card.dataset.uid);
+});
 
 function switchTab(name){ document.querySelector(`.tabbar button[data-pane="${name}"]`).click(); }
+function fmtDate(s){const d=new Date(s);if(isNaN(d))return '';return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}
+
+/* ---- профиль человека (модалка) ---- */
+async function openProfile(uid){
+  let d; try{ d=await (await fetch('/api/users/'+uid)).json(); }catch(e){ return; }
+  if(!d || d.error) return;
+  if(!d.me) fetch('/api/users/'+uid+'/view',{method:'POST'}).catch(()=>{}); // засчитать просмотр
+  $('#profCard').innerHTML=`
+    ${d.photo?`<img src="${esc(d.photo)}" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block">`:`<div style="width:100%;aspect-ratio:1/1;background:var(--card-2);display:grid;place-items:center;font-size:72px;color:var(--muted);font-weight:700">${initials(d.name||d.login)}</div>`}
+    <div style="padding:16px 18px 18px">
+      <div style="display:flex;align-items:center;gap:8px"><div style="font-size:20px;font-weight:700">${esc(d.name||d.login)}</div><span class="dot ${d.online?'on':''}"></span><span class="muted" style="font-size:13px">${d.online?'онлайн':'не в сети'}</span></div>
+      <div class="muted" style="font-size:14px;margin:4px 0 12px">${d.gender==='m'?'Мужчина':'Девушка'}${d.age?', '+d.age:''}${d.city?' · '+esc(d.city):''} · @${esc(d.login)}</div>
+      ${d.about?`<div style="white-space:pre-wrap;line-height:1.5;margin-bottom:16px">${esc(d.about)}</div>`:`<div class="muted" style="margin-bottom:16px">Пользователь пока не добавил описание.</div>`}
+      <div style="display:flex;gap:10px">
+        ${d.me?'':`<button class="btn" id="profWrite" data-uid="${d.id}" data-nm="${esc(d.name||d.login)}" style="flex:1">Написать</button>`}
+        <button class="btn ghost" id="profClose" style="${d.me?'flex:1':''}">Закрыть</button>
+      </div>
+    </div>`;
+  $('#profModal').style.display='flex';
+  $('#profClose').onclick=()=>{ $('#profModal').style.display='none'; };
+  const w=$('#profWrite'); if(w) w.onclick=()=>{ $('#profModal').style.display='none'; switchTab('chats'); openChat(+w.dataset.uid,w.dataset.nm); };
+}
+$('#profModal').addEventListener('click',e=>{ if(e.target.id==='profModal') $('#profModal').style.display='none'; });
+
+/* ---- кто смотрел анкету ---- */
+function updateViewersBadge(n){ const b=$('#viewersBadge'); b.textContent=n; b.classList.toggle('hide', !n); }
+async function loadViewersCount(){ try{ const d=await (await fetch('/api/me/viewers/count')).json(); updateViewersBadge(d.newCount||0); }catch(e){} }
+async function loadViewers(){
+  let list; try{ list=await (await fetch('/api/me/viewers')).json(); }catch(e){ return; }
+  const box=$('#viewers');
+  if(!Array.isArray(list)||!list.length){ box.innerHTML='<div class="muted">Пока никто не открывал вашу анкету.</div>'; }
+  else box.innerHTML='<div class="ulist">'+list.map(v=>`<div class="ucard" data-uid="${v.id}" style="cursor:pointer${v.isNew?';outline:2px solid var(--gold)':''}">
+     ${v.photo?`<img class="cover" src="${esc(v.photo)}" alt="">`:`<div class="cover">${initials(v.name||v.login)}</div>`}
+     <div class="info"><div class="nm">${esc(v.name||v.login)}${v.isNew?' <span style="font-size:11px;color:var(--gold)">новое</span>':''}</div>
+       <div class="mt"><span class="dot ${v.online?'on':''}"></span>${v.gender==='m'?'М':'Ж'}${v.age?', '+v.age:''}${v.city?' · '+esc(v.city):''}</div>
+       <div class="mt">смотрел(а) ${v.times}× · ${fmtDate(v.last_at)}</div></div>
+     <button class="btn" data-uid="${v.id}" data-nm="${esc(v.name||v.login)}">Написать</button></div>`).join('')+'</div>';
+  fetch('/api/me/viewers/seen',{method:'POST'}).catch(()=>{}); updateViewersBadge(0); // открыли вкладку — сбросили «новое»
+}
+$('#viewers').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-uid]');
+  if(b){ switchTab('chats'); openChat(+b.dataset.uid,b.dataset.nm); return; }
+  const card=e.target.closest('.ucard[data-uid]'); if(card) openProfile(+card.dataset.uid);
+});
 
 /* ---- чаты ---- */
 async function loadConvs(){
@@ -372,8 +432,9 @@ $('#logout').onclick=async()=>{ await fetch('/api/auth/logout',{method:'POST'});
 
 loadMe();
 // фоновое обновление счётчика непрочитанных
-setInterval(()=>{ if(document.querySelector('.tabbar button.on').dataset.pane!=='chats') loadConvs(); }, 15000);
+setInterval(()=>{ const t=document.querySelector('.tabbar button.on').dataset.pane; if(t!=='chats') loadConvs(); if(t!=='viewers') loadViewersCount(); }, 15000);
 loadConvs();
+loadViewersCount();
 </script>
 </body>
 </html>
