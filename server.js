@@ -753,17 +753,26 @@ app.delete('/api/admin/demo', adminOnly, async (req, res) => {
 
 // ── Автомодерация: анкета, провисевшая на модерации дольше AUTO_APPROVE_MIN минут,
 //    сама одобряется и уходит на фронт + в Telegram-канал ──
-const AUTO_APPROVE_MIN = parseInt(process.env.AUTO_APPROVE_MIN, 10) || 30; // можно менять через env на Render
+const AUTO_APPROVE_MIN  = parseInt(process.env.AUTO_APPROVE_MIN, 10)  || 30; // через сколько минут анкета «созревает» и становится в очередь на постинг
+const POST_INTERVAL_MIN = parseInt(process.env.POST_INTERVAL_MIN, 10) || 10; // интервал между автопостами (очередь: по одной анкете за раз)
+
+// Очередь автопостинга: не чаще одного автопоста раз в POST_INTERVAL_MIN минут.
+// За один раз одобряем и постим РОВНО ОДНУ самую старую анкету, провисевшую дольше AUTO_APPROVE_MIN минут.
 async function autoModerate() {
   try {
+    const nowS = Math.floor(Date.now() / 1000);
+    const lp = await pool.query("SELECT n FROM counters WHERE k='last_auto_post'");
+    const last = lp.rows[0] ? Number(lp.rows[0].n) : 0;
+    if (nowS - last < POST_INTERVAL_MIN * 60) return;           // интервал ещё не прошёл — ждём
     const q = await pool.query(
-      "UPDATE ads SET status='approved', approved_at=now() " +
-      "WHERE status='pending' AND created_at <= now() - make_interval(mins => $1) " +
-      "RETURNING *",
-      [AUTO_APPROVE_MIN]
-    );
-    for (const ad of q.rows) await postToTelegram(ad);
-    if (q.rows.length) console.log('auto-approved', q.rows.length, 'ads');
+      "UPDATE ads SET status='approved', approved_at=now() WHERE id = (" +
+      "  SELECT id FROM ads WHERE status='pending' AND created_at <= now() - make_interval(mins => $1) " +
+      "  ORDER BY created_at ASC LIMIT 1" +
+      ") RETURNING *", [AUTO_APPROVE_MIN]);
+    if (!q.rows.length) return;                                 // очередь пуста
+    await postToTelegram(q.rows[0]);
+    await pool.query("INSERT INTO counters(k,n) VALUES ('last_auto_post',$1) ON CONFLICT (k) DO UPDATE SET n=$1", [nowS]);
+    console.log('auto-approved 1 ad from queue, id', q.rows[0].id);
   } catch (e) { console.error('autoModerate failed:', e.message); }
 }
 
@@ -771,7 +780,7 @@ const PORT = process.env.PORT || 3000;
 init()
   .then(() => app.listen(PORT, () => {
     console.log('SponsorMP on :' + PORT);
-    autoModerate();                                    // прогон сразу при старте
-    setInterval(autoModerate, 10 * 60 * 1000);         // и дальше каждые 10 минут
+    autoModerate();                              // прогон сразу при старте
+    setInterval(autoModerate, 2 * 60 * 1000);    // проверка каждые 2 минуты; постинг по одной с интервалом
   }))
   .catch(e => { console.error('DB init failed', e); process.exit(1); });
