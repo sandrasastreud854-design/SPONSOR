@@ -193,8 +193,8 @@ app.get('/api/captcha', async (req, res) => {
 /* ---------- public: список одобренных ---------- */
 app.get('/api/ads', async (req, res) => {
   const q = await pool.query(
-    "SELECT id, gender, name, age, city, description, telegram, clicks, photos, budget, created_at " +
-    "FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 200"
+    "SELECT id, gender, name, age, city, description, telegram, clicks, photos, budget, is_demo, created_at " +
+    "FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 300"
   );
   res.json(q.rows);
 });
@@ -261,7 +261,7 @@ app.get('/api/settings', async (req, res) => {
 app.get('/api/admin/ads', adminOnly, async (req, res) => {
   const status = req.query.status || 'pending';
   const q = await pool.query(
-    'SELECT id, gender, name, age, city, description, telegram, status, clicks, tg_clicks, budget, created_at ' +
+    'SELECT id, gender, name, age, city, description, telegram, status, clicks, tg_clicks, budget, is_demo, created_at ' +
     'FROM ads WHERE status = $1 ORDER BY created_at DESC LIMIT 300',
     [status]
   );
@@ -701,6 +701,54 @@ app.get('/api/admin/events', adminOnly, async (req, res) => {
 app.get('/api/admin/events/summary', adminOnly, async (req, res) => {
   const q = await pool.query("SELECT kind, count(*)::int n FROM events GROUP BY kind ORDER BY n DESC");
   res.json(q.rows);
+});
+
+/* ---------- демо-анкеты (примеры для наполнения витрины) ---------- */
+function genDemoAds() {
+  const F = ['Алина','Вика','Настя','Кристина','Лера','Марина','Юля','Оля','Катя','Света','Диана','Карина','Полина','Ника','Соня','Арина','Даша','Женя','Ира','Таня','Вероника','Милана','Эвелина','Злата','Яна','Аня','Лиза','Кира','Рита','Виолетта'];
+  const M = ['Артём','Максим','Дмитрий','Сергей','Андрей','Алексей','Иван','Роман','Павел','Никита','Егор','Денис','Кирилл','Виктор','Олег','Станислав','Владислав','Антон','Глеб','Марк','Тимур','Георгий','Руслан','Вадим','Игорь','Константин','Арсений','Богдан','Леонид','Фёдор'];
+  const CITY = ['Москва','Санкт-Петербург','Новосибирск','Екатеринбург','Казань','Нижний Новгород','Ростов-на-Дону','Краснодар','Сочи','Самара','Челябинск','Уфа','Пермь','Воронеж','Красноярск','Тюмень'];
+  const FD = [
+    'Милая и лёгкая на общение, ценю внимание и заботу. Открыта к знакомству для приятных встреч.',
+    'Нежная, ухоженная, с хорошим чувством юмора. Ищу щедрого мужчину для тёплого общения и встреч.',
+    'Люблю уютные вечера, хорошие рестораны и внимание. Рассмотрю предложения о регулярных встречах.',
+    'Спокойная и добрая, ценю честность. Хочу познакомиться с состоявшимся мужчиной.',
+    'Весёлая и общительная, легко нахожу общий язык. Открыта к приятным отношениям и поддержке.',
+    'Домашняя, но люблю выходить в свет. Ищу внимательного и щедрого спутника.'
+  ];
+  const MD = [
+    'Состоявшийся, спокойный, ценю женскую красоту и лёгкость. Готов на внимание и поддержку.',
+    'Занятой мужчина, ищу приятное общение без лишних обязательств и регулярные встречи.',
+    'Люблю красивых и ухоженных девушек. Предложу комфорт, заботу и достойную поддержку.',
+    'Уверенный и щедрый, ценю искренность. Ищу приятную спутницу для встреч.',
+    'Деловой, без драм. Готов радовать внимательную и весёлую девушку.',
+    'Спокойный и надёжный, ценю уют и тепло. Открыт к общению и поддержке.'
+  ];
+  const BUD = ['15 000 ₽','20 000 ₽','25 000 ₽','30 000 ₽','40 000 ₽','50 000 ₽','от 30 000 ₽','50 000+ ₽'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const rnd = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const out = [];
+  F.forEach(n => out.push({ gender: 'w', name: n, age: rnd(19, 29), city: pick(CITY), description: pick(FD), budget: '' }));
+  M.forEach(n => out.push({ gender: 'm', name: n, age: rnd(28, 50), city: pick(CITY), description: pick(MD), budget: pick(BUD) }));
+  return out;
+}
+
+app.post('/api/admin/seed-demo', adminOnly, async (req, res) => {
+  const ex = await pool.query("SELECT count(*)::int n FROM ads WHERE is_demo = true");
+  if (ex.rows[0].n > 0) return res.json({ ok: true, already: true, count: ex.rows[0].n });
+  const rows = genDemoAds();
+  for (const a of rows) {
+    await pool.query(
+      "INSERT INTO ads(gender, name, age, city, description, telegram, budget, photos, status, approved_at, is_demo) " +
+      "VALUES ($1,$2,$3,$4,$5,'',$6,'[]','approved',now(),true)",
+      [a.gender, a.name, a.age, a.city, a.description, a.budget]);
+  }
+  res.json({ ok: true, inserted: rows.length });
+});
+
+app.delete('/api/admin/demo', adminOnly, async (req, res) => {
+  await pool.query("DELETE FROM ads WHERE is_demo = true");
+  res.json({ ok: true });
 });
 
 // ── Автомодерация: анкета, провисевшая на модерации дольше AUTO_APPROVE_MIN минут,
