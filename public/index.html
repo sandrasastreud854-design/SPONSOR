@@ -262,7 +262,8 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
       <a class="nav-channel hide" id="navChannel" target="_blank" rel="noopener">Канал</a>
     </nav>
     <div class="spacer"></div>
-    <a class="btn btn-gold" href="/submit.html">
+    <a class="btn btn-ghost" id="authLink" href="/auth.html" data-track="open_auth" style="margin-right:10px;white-space:nowrap">Войти</a>
+    <a class="btn btn-gold" href="/submit.html" data-track="click_submit">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       Подать объявление
     </a>
@@ -326,6 +327,16 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
       Наш Telegram-канал с анкетами
     </a>
     <p>Каждая одобренная анкета публикуется в канале — подпишись, чтобы первым видеть новые объявления</p>
+  </div>
+</section>
+
+<section id="promoReg" class="hide" style="max-width:1180px;margin:0 auto;padding:0 20px 10px">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;background:linear-gradient(90deg,rgba(201,162,75,.13),rgba(201,162,75,.03));border:1px solid var(--line);border-radius:14px;padding:16px 20px">
+    <div style="flex:1;min-width:230px">
+      <b style="display:block;color:var(--gold);font-size:17px;margin-bottom:3px">Создай свой кабинет на SponsorMP</b>
+      <span style="color:var(--muted);font-size:14px">Больше анкет и внимания, личные чаты прямо на сайте, свои рассылки. Без паспорта и лишних данных — только логин и пароль.</span>
+    </div>
+    <a class="btn btn-gold" href="/auth.html" data-track="click_cta" style="white-space:nowrap">Зарегистрироваться</a>
   </div>
 </section>
 
@@ -595,6 +606,31 @@ function buildHero(el,list){
   setInterval(()=>{s[i].classList.remove('on');i=(i+1)%s.length;s[i].classList.add('on');},4500);
 }
 buildHero(document.querySelector('.hero-media'),sideImgs);
+</script>
+<script>
+/* Трекинг событий + состояние входа (Войти / Кабинет + промо) */
+(function(){
+  function track(kind,target){
+    try{
+      var payload=JSON.stringify({kind:kind,target:target||''});
+      if(navigator.sendBeacon){ navigator.sendBeacon('/api/track', new Blob([payload],{type:'application/json'})); }
+      else { fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:payload,keepalive:true}); }
+    }catch(e){}
+  }
+  window.__track=track;
+  track('page_view', location.pathname);
+  document.addEventListener('click',function(e){
+    var el=e.target.closest('[data-track]');
+    if(el) track(el.getAttribute('data-track'), el.getAttribute('data-track-target')||'');
+    var card=e.target.closest('[data-id]');
+    if(card && !el) track('open_ad', card.getAttribute('data-id'));
+  });
+  fetch('/api/auth/me').then(function(r){return r.json();}).then(function(d){
+    var a=document.getElementById('authLink'); var promo=document.getElementById('promoReg');
+    if(d && d.user){ if(a){a.textContent='Кабинет'; a.href='/cabinet.html'; a.removeAttribute('data-track');} if(promo) promo.classList.add('hide'); }
+    else { if(a){a.textContent='Войти'; a.href='/auth.html';} if(promo) promo.classList.remove('hide'); }
+  }).catch(function(){});
+})();
 </script>
 </body>
 </html>
