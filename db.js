@@ -104,11 +104,13 @@ async function init() {
       from_id    INT NOT NULL,
       to_id      INT NOT NULL,
       body       TEXT NOT NULL,
+      photo      TEXT DEFAULT '',
       flagged    BOOLEAN NOT NULL DEFAULT false,
       bad        TEXT DEFAULT '',
       read_at    TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS photo TEXT DEFAULT '';
 
     -- ── Рассылки ──
     CREATE TABLE IF NOT EXISTS broadcasts (
