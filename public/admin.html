@@ -126,6 +126,16 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
     </div>
   </section>
 
+  <section>
+    <h3>Демо-анкеты (наполнение витрины)</h3>
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:560px">
+      <p style="color:var(--muted);font-size:14px;margin-bottom:14px">60 примеров (30 мужских + 30 женских) с видимой пометкой «Пример». Без фото и без реальных контактов — только чтобы лента не была пустой. Когда появятся живые анкеты — удали примеры одной кнопкой.</p>
+      <button class="btn btn-gold" id="seedDemo">Добавить 60 демо-анкет</button>
+      <button class="btn btn-rej" id="delDemo" style="margin-left:8px">Удалить все примеры</button>
+      <span id="demoMsg" style="display:none;margin-left:10px;font-size:14px"></span>
+    </div>
+  </section>
+
   <hr style="border:none;border-top:1px solid var(--line);margin:6px 0 26px">
   <h1 style="margin-bottom:16px">Аккаунты и активность</h1>
   <div class="stats" id="accStats"></div>
@@ -187,7 +197,7 @@ async function loadQueue(){
     else acts=`<button class="btn btn-ghost" onclick="del(${a.id})">Удалить</button>`;
     return `<div class="row">${avatar(a.gender,a.name)}
       <div class="main"><div class="nm">${a.name}, ${a.age} <span class="tag ${a.gender}">${gl}</span></div>
-      <div class="meta">${a.city} · ${a.telegram} · сайт: ${a.clicks} · канал: ${a.tg_clicks||0}${a.budget?' · МП: '+a.budget:''}</div>
+      <div class="meta">${a.city}${a.is_demo?' · <span style="color:var(--gold)">пример</span>':' · '+a.telegram} · сайт: ${a.clicks} · канал: ${a.tg_clicks||0}${a.budget?' · МП: '+a.budget:''}</div>
       <div class="desc">${a.description}</div></div>
       <div class="acts">${acts}</div></div>`;
   }).join('');
@@ -223,6 +233,19 @@ $('#sendPin').onclick=async()=>{
   el.addEventListener('input',()=>localStorage.setItem(k,el.value));
 });
 function loadAll(){loadStats();loadQueue();loadSettings();loadAccStats();loadAccPanel();}
+
+$('#seedDemo').onclick=async()=>{
+  const m=$('#demoMsg'); m.style.display='inline'; m.style.color='var(--muted)'; m.textContent='Добавляю…';
+  try{ const r=await api('/api/admin/seed-demo',{method:'POST'}); const d=await r.json();
+    m.style.color='var(--ok)'; m.textContent=d.already?('Примеры уже добавлены ('+d.count+')'):('Добавлено '+d.inserted+' анкет ✓'); loadAll();
+  }catch(e){ m.style.color='var(--rej)'; m.textContent='Ошибка'; }
+};
+$('#delDemo').onclick=async()=>{
+  if(!confirm('Удалить ВСЕ демо-анкеты?'))return;
+  const m=$('#demoMsg'); m.style.display='inline'; m.style.color='var(--muted)'; m.textContent='Удаляю…';
+  try{ await api('/api/admin/demo',{method:'DELETE'}); m.style.color='var(--ok)'; m.textContent='Удалено ✓'; loadAll();
+  }catch(e){ m.style.color='var(--rej)'; m.textContent='Ошибка'; }
+};
 
 /* ===== Аккаунты и активность ===== */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
