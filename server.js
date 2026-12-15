@@ -534,6 +534,57 @@ app.get('/api/users', async (req, res) => {
   res.json(q.rows.map(r => ({ id: r.id, login: r.login, gender: r.gender, name: r.name, age: r.age, city: r.city, photo: r.photo, online: isOnline(r.last_seen) })));
 });
 
+/* ---------- профиль пользователя + «кто смотрел» ---------- */
+app.get('/api/users/:id', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  const q = await pool.query("SELECT id, login, gender, name, age, city, about, photo, last_seen FROM users WHERE id=$1 AND banned=false", [id]);
+  const o = q.rows[0]; if (!o) return res.status(404).json({ error: 'not_found' });
+  res.json({ id: o.id, login: o.login, gender: o.gender, name: o.name, age: o.age, city: o.city, about: o.about, photo: o.photo, online: isOnline(o.last_seen), me: o.id === u.id });
+});
+
+app.post('/api/users/:id/view', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const id = parseInt(req.params.id, 10);
+  if (!id || id === u.id) return res.json({ ok: true });
+  const t = await pool.query("SELECT 1 FROM users WHERE id=$1 AND banned=false", [id]);
+  if (!t.rows.length) return res.json({ ok: true });
+  await pool.query(
+    "INSERT INTO profile_views(viewer_id, target_id, times, last_at) VALUES ($1,$2,1,now()) " +
+    "ON CONFLICT (viewer_id, target_id) DO UPDATE SET times = profile_views.times + 1, last_at = now()",
+    [u.id, id]);
+  logEvent(u.id, 'view_profile', 'u:' + id, req);
+  res.json({ ok: true });
+});
+
+app.get('/api/me/viewers/count', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query(
+    "SELECT count(*)::int n FROM profile_views WHERE target_id=$1 AND ($2::timestamptz IS NULL OR last_at > $2)",
+    [u.id, u.views_seen_at || null]);
+  res.json({ newCount: q.rows[0].n });
+});
+
+app.get('/api/me/viewers', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query(
+    "SELECT v.times, v.last_at, u.id, u.login, u.name, u.gender, u.age, u.city, u.photo, u.last_seen " +
+    "FROM profile_views v JOIN users u ON u.id=v.viewer_id WHERE v.target_id=$1 ORDER BY v.last_at DESC LIMIT 200",
+    [u.id]);
+  const seen = u.views_seen_at ? new Date(u.views_seen_at).getTime() : 0;
+  res.json(q.rows.map(r => ({
+    id: r.id, login: r.login, name: r.name, gender: r.gender, age: r.age, city: r.city, photo: r.photo,
+    online: isOnline(r.last_seen), times: r.times, last_at: r.last_at,
+    isNew: new Date(r.last_at).getTime() > seen
+  })));
+});
+
+app.post('/api/me/viewers/seen', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  await pool.query("UPDATE users SET views_seen_at=now() WHERE id=$1", [u.id]);
+  res.json({ ok: true });
+});
+
 /* ---------- чаты ---------- */
 app.get('/api/chats', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
