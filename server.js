@@ -757,6 +757,15 @@ app.get('/api/admin/events/summary', adminOnly, async (req, res) => {
   res.json(q.rows);
 });
 
+// Клики по анкетам из канала, с сортировкой (desc — больше всего, asc — меньше всего/новые)
+app.get('/api/admin/top-clicks', adminOnly, async (req, res) => {
+  const asc = req.query.order === 'asc';
+  const q = await pool.query(
+    "SELECT id, name, city, gender, telegram, clicks, tg_clicks, created_at FROM ads " +
+    "WHERE status='approved' AND is_demo=false ORDER BY tg_clicks " + (asc ? "ASC" : "DESC") + ", id DESC LIMIT 25");
+  res.json(q.rows);
+});
+
 /* ---------- демо-анкеты (примеры для наполнения витрины) ---------- */
 function genDemoAds() {
   const F = ['Алина','Вика','Настя','Кристина','Лера','Марина','Юля','Оля','Катя','Света','Диана','Карина','Полина','Ника','Соня','Арина','Даша','Женя','Ира','Таня','Вероника','Милана','Эвелина','Злата','Яна','Аня','Лиза','Кира','Рита','Виолетта'];
