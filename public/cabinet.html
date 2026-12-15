@@ -190,7 +190,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 const $ = s => document.querySelector(s);
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const initials = n => (String(n||'?').trim()[0]||'?').toUpperCase();
-let ME = null, gender = null, chatUid = null, lastMsgId = 0, pollTimer = null, convTimer = null;
+let ME = null, gender = null, chatUid = null, lastMsgId = 0, pollTimer = null, convTimer = null, shownIds = new Set(), pollBusy = false;
 
 /* ---- загрузка профиля ---- */
 async function loadMe(){
@@ -278,7 +278,7 @@ async function loadConvs(){
 $('#convs').addEventListener('click',e=>{const c=e.target.closest('.conv[data-uid]');if(!c)return;openChat(+c.dataset.uid,c.dataset.nm);});
 
 function openChat(uid,name){
-  chatUid=uid; lastMsgId=0;
+  chatUid=uid; lastMsgId=0; shownIds=new Set(); pollBusy=false;
   $('#chatwrap').classList.add('show-thread');
   $('#thread').innerHTML=`
     <div class="thead"><button class="back" id="chatBack">←</button><b id="thName">${esc(name)}</b></div>
@@ -292,13 +292,21 @@ function openChat(uid,name){
   [...document.querySelectorAll('.conv')].forEach(c=>c.classList.toggle('on',+c.dataset.uid===uid));
 }
 async function pollMsgs(scroll){
-  if(!chatUid)return;
-  const list=await (await fetch('/api/chats/'+chatUid+'?after='+lastMsgId)).json();
-  if(!Array.isArray(list))return;
-  const box=$('#msgs'); if(!box)return;
-  list.forEach(m=>{ lastMsgId=Math.max(lastMsgId,m.id);
-    const d=document.createElement('div'); d.className='bubble '+(m.mine?'me':'them'); d.textContent=m.body; box.appendChild(d); });
-  if(list.length&&(scroll||box.scrollHeight-box.scrollTop-box.clientHeight<120)) box.scrollTop=box.scrollHeight;
+  if(!chatUid||pollBusy)return;
+  pollBusy=true;
+  try{
+    const uidAtStart=chatUid;
+    const list=await (await fetch('/api/chats/'+chatUid+'?after='+lastMsgId)).json();
+    if(!Array.isArray(list)||uidAtStart!==chatUid)return;
+    const box=$('#msgs'); if(!box)return;
+    let added=0;
+    list.forEach(m=>{
+      if(shownIds.has(m.id))return;          // уже показано — не дублируем
+      shownIds.add(m.id); lastMsgId=Math.max(lastMsgId,m.id);
+      const d=document.createElement('div'); d.className='bubble '+(m.mine?'me':'them'); d.textContent=m.body; box.appendChild(d); added++;
+    });
+    if(added&&(scroll||box.scrollHeight-box.scrollTop-box.clientHeight<160)) box.scrollTop=box.scrollHeight;
+  } finally { pollBusy=false; }
 }
 async function sendMsg(){
   const inp=$('#chatInput'); const v=inp.value.trim(); if(!v||!chatUid)return;
