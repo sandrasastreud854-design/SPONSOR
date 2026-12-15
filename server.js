@@ -547,11 +547,12 @@ app.get('/api/chats', async (req, res) => {
   for (const r of q.rows) {
     const uq = await pool.query("SELECT id, login, name, gender, photo, last_seen FROM users WHERE id=$1", [r.uid]);
     const o = uq.rows[0] || { id: r.uid, name: '—' };
-    const lm = await pool.query("SELECT body, from_id FROM messages WHERE id=$1", [r.last_id]);
+    const lm = await pool.query("SELECT body, photo, from_id FROM messages WHERE id=$1", [r.last_id]);
+    const lmr = lm.rows[0];
     out.push({
       user: { id: o.id, login: o.login, name: o.name, gender: o.gender, photo: o.photo, online: isOnline(o.last_seen) },
       unread: Number(r.unread) || 0,
-      last: lm.rows[0] ? { body: lm.rows[0].body, mine: lm.rows[0].from_id === u.id } : null
+      last: lmr ? { body: (lmr.body || (lmr.photo ? '📷 Фото' : '')), mine: lmr.from_id === u.id } : null
     });
   }
   res.json(out);
@@ -563,11 +564,11 @@ app.get('/api/chats/:uid', async (req, res) => {
   if (!other) return res.status(400).json({ error: 'uid' });
   const after = parseInt(req.query.after, 10) || 0;
   const q = await pool.query(
-    "SELECT id, from_id, body, created_at FROM messages " +
+    "SELECT id, from_id, body, photo, created_at FROM messages " +
     "WHERE ((from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)) AND id > $3 ORDER BY id ASC LIMIT 300",
     [u.id, other, after]);
   await pool.query("UPDATE messages SET read_at=now() WHERE to_id=$1 AND from_id=$2 AND read_at IS NULL", [u.id, other]);
-  res.json(q.rows.map(m => ({ id: m.id, body: m.body, mine: m.from_id === u.id, at: m.created_at })));
+  res.json(q.rows.map(m => ({ id: m.id, body: m.body, photo: m.photo || '', mine: m.from_id === u.id, at: m.created_at })));
 });
 
 app.post('/api/chats/:uid', async (req, res) => {
@@ -575,13 +576,15 @@ app.post('/api/chats/:uid', async (req, res) => {
   const other = parseInt(req.params.uid, 10);
   if (!other || other === u.id) return res.status(400).json({ error: 'uid' });
   const body = String((req.body || {}).body || '').trim().slice(0, 2000);
-  if (!body) return res.status(400).json({ error: 'empty' });
+  let photo = (req.body || {}).photo;
+  photo = (typeof photo === 'string' && photo.startsWith('data:image/') && photo.length < 1500000) ? photo : '';
+  if (!body && !photo) return res.status(400).json({ error: 'empty' });
   const t = await pool.query("SELECT 1 FROM users WHERE id=$1 AND banned=false", [other]);
   if (!t.rows.length) return res.status(404).json({ error: 'no_user' });
   const bad = scanBad(body);
   const ins = await pool.query(
-    "INSERT INTO messages(from_id, to_id, body, flagged, bad) VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at",
-    [u.id, other, body, bad.length > 0, bad.join(',')]);
+    "INSERT INTO messages(from_id, to_id, body, photo, flagged, bad) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at",
+    [u.id, other, body, photo, bad.length > 0, bad.join(',')]);
   logEvent(u.id, 'message', 'to:' + other, req);
   res.json({ ok: true, id: ins.rows[0].id, at: ins.rows[0].created_at });
 });
@@ -590,7 +593,7 @@ app.post('/api/chats/:uid', async (req, res) => {
 app.post('/api/broadcasts', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const body = String((req.body || {}).body || '').trim().slice(0, 1000);
-  const audience = ['all', 'm', 'w'].includes((req.body || {}).audience) ? req.body.audience : 'all';
+  const audience = 'all'; // рассылка всегда всем пользователям
   if (body.length < 3) return res.status(400).json({ error: 'empty' });
   const recent = await pool.query("SELECT 1 FROM broadcasts WHERE user_id=$1 AND created_at > now() - interval '60 minutes' LIMIT 1", [u.id]);
   if (recent.rows.length) return res.status(429).json({ error: 'rate', msg: 'Рассылку можно отправлять раз в час' });
@@ -611,7 +614,7 @@ app.get('/api/broadcasts/feed', async (req, res) => {
   const q = await pool.query(
     "SELECT b.id, b.body, b.audience, b.created_at, u.login AS from_login, u.name AS from_name, u.id AS from_id " +
     "FROM broadcasts b JOIN users u ON u.id=b.user_id " +
-    "WHERE b.user_id<>$1 AND (b.audience='all' OR b.audience=$2) ORDER BY b.id DESC LIMIT 100", [u.id, u.gender]);
+    "ORDER BY b.id DESC LIMIT 100");
   res.json(q.rows);
 });
 
@@ -670,7 +673,7 @@ app.get('/api/admin/sessions', adminOnly, async (req, res) => {
 app.get('/api/admin/messages', adminOnly, async (req, res) => {
   const onlyFlagged = req.query.flagged === '1';
   const q = await pool.query(
-    "SELECT m.id, m.body, m.flagged, m.bad, m.created_at, f.login AS from_login, t.login AS to_login " +
+    "SELECT m.id, m.body, m.photo, m.flagged, m.bad, m.created_at, f.login AS from_login, t.login AS to_login " +
     "FROM messages m JOIN users f ON f.id=m.from_id JOIN users t ON t.id=m.to_id " +
     (onlyFlagged ? "WHERE m.flagged=true " : "") + "ORDER BY m.id DESC LIMIT 300");
   res.json(q.rows);
