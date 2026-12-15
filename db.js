@@ -84,7 +84,18 @@ async function init() {
       photo      TEXT DEFAULT '',
       banned     BOOLEAN NOT NULL DEFAULT false,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      last_seen  TIMESTAMPTZ
+      last_seen  TIMESTAMPTZ,
+      views_seen_at TIMESTAMPTZ
+    );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS views_seen_at TIMESTAMPTZ;
+
+    -- ── Кто смотрел анкету ──
+    CREATE TABLE IF NOT EXISTS profile_views (
+      viewer_id  INT NOT NULL,
+      target_id  INT NOT NULL,
+      times      INT NOT NULL DEFAULT 1,
+      last_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (viewer_id, target_id)
     );
 
     -- ── Сессии (вход/выход, онлайн-статус) ──
@@ -139,6 +150,7 @@ async function init() {
     CREATE INDEX IF NOT EXISTS idx_sess_user   ON sessions (user_id);
     CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id);
     CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind);
+    CREATE INDEX IF NOT EXISTS idx_pv_target   ON profile_views (target_id);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
   await pool.query("INSERT INTO settings(k,v) VALUES ('channel_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.CHANNEL_TG || '']);
