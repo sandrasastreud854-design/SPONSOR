@@ -46,11 +46,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .gender button.on[data-g="w"]{border-color:var(--female);color:#f0d4d4;background:rgba(194,123,123,.16)}
 
 /* списки людей / объявлений */
-.ulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-.ucard{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
-.ucard img,.uph{width:104px;height:104px;border-radius:50%;object-fit:cover;background:var(--card-2);flex:none;display:grid;place-items:center;color:var(--muted);font-weight:700;font-size:34px}
-.ucard .nm{font-weight:700;font-size:16px}.ucard .mt{color:var(--muted);font-size:13px}
-.ucard .btn{width:100%}
+.ulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.ucard{background:var(--card);border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column}
+.ucard .cover{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--card-2);display:grid;place-items:center;color:var(--muted);font-weight:700;font-size:56px}
+.ucard .info{padding:12px 14px 4px;text-align:center}
+.ucard .nm{font-weight:700;font-size:16px}.ucard .mt{color:var(--muted);font-size:13px;margin-top:2px}
+.ucard .btn{display:block;margin:10px 14px 14px}
+.uph{border-radius:50%;object-fit:cover;background:var(--card-2);display:grid;place-items:center;color:var(--muted);font-weight:700}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5a5346;margin-right:5px}
 .dot.on{background:var(--ok)}
 .mini{font-size:12.5px;padding:7px 11px;border-radius:9px}
@@ -251,10 +253,10 @@ async function loadPeople(){
   const box=$('#people');
   if(!list.length){ box.innerHTML='<div class="muted">Никого не найдено.</div>'; return; }
   box.innerHTML=list.map(u=>`<div class="ucard">
-     ${u.photo?`<img src="${esc(u.photo)}" alt="">`:`<div class="uph">${initials(u.name||u.login)}</div>`}
-     <div style="flex:1;min-width:0"><div class="nm">${esc(u.name||u.login)}</div>
+     ${u.photo?`<img class="cover" src="${esc(u.photo)}" alt="">`:`<div class="cover">${initials(u.name||u.login)}</div>`}
+     <div class="info"><div class="nm">${esc(u.name||u.login)}</div>
        <div class="mt"><span class="dot ${u.online?'on':''}"></span>${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''}</div></div>
-     <button class="btn mini" data-uid="${u.id}" data-nm="${esc(u.name||u.login)}">Написать</button>
+     <button class="btn" data-uid="${u.id}" data-nm="${esc(u.name||u.login)}">Написать</button>
    </div>`).join('');
 }
 $('#flGender').onchange=loadPeople; $('#flCity').addEventListener('input',()=>{clearTimeout(window._ft);window._ft=setTimeout(loadPeople,400);});
@@ -333,8 +335,11 @@ async function loadFeed(){
   if(!list.length){ box.innerHTML='<div class="muted">Пока пусто.</div>'; return; }
   box.innerHTML=list.map(b=>`<div class="card" style="margin-bottom:10px">
      <div style="color:var(--gold);font-weight:700;font-size:14px;margin-bottom:4px">${esc(b.from_name||b.from_login)}</div>
-     <div style="white-space:pre-wrap">${esc(b.body)}</div></div>`).join('');
+     <div style="white-space:pre-wrap;margin-bottom:12px">${esc(b.body)}</div>
+     <button class="btn mini" data-uid="${b.from_id}" data-nm="${esc(b.from_name||b.from_login)}">Написать</button></div>`).join('');
 }
+$('#bFeed').addEventListener('click',e=>{const btn=e.target.closest('button[data-uid]');if(!btn)return;
+  switchTab('chats'); openChat(+btn.dataset.uid, btn.dataset.nm);});
 
 /* ---- мои объявления ---- */
 const STS={approved:['Одобрено','st-approved'],pending:['На модерации','st-pending'],rejected:['Отклонено','st-rejected']};
