@@ -283,7 +283,26 @@ app.get('/api/admin/ads', adminOnly, async (req, res) => {
     'FROM ads WHERE status = $1 ORDER BY created_at DESC LIMIT 300',
     [status]
   );
-  res.json(q.rows);
+  let rows = q.rows;
+  if (status === 'pending') {
+    // Оценка времени автопубликации с учётом очереди:
+    // анкета «созревает» через AUTO_APPROVE_MIN, затем постится по одной раз в POST_INTERVAL_MIN, старейшая первой.
+    const lp = await pool.query("SELECT n FROM counters WHERE k='last_auto_post'");
+    const lastPostS = lp.rows[0] ? Number(lp.rows[0].n) : 0;
+    const nowS = Math.floor(Date.now() / 1000);
+    const intervalS = POST_INTERVAL_MIN * 60, matureS = AUTO_APPROVE_MIN * 60;
+    const ordered = [...rows].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    let nextSlot = Math.max(nowS, lastPostS + intervalS);
+    const eta = {};
+    for (const a of ordered) {
+      const mature = Math.floor(new Date(a.created_at).getTime() / 1000) + matureS;
+      const publishAt = Math.max(mature, nextSlot);
+      eta[a.id] = Math.max(0, publishAt - nowS);
+      nextSlot = publishAt + intervalS;
+    }
+    rows = rows.map(a => ({ ...a, eta: eta[a.id] }));
+  }
+  res.json(rows);
 });
 
 app.post('/api/admin/ads/:id/approve', adminOnly, async (req, res) => {
