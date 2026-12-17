@@ -85,6 +85,7 @@ app.get('/go/:id', async (req, res) => {
       'UPDATE ads SET tg_clicks = tg_clicks + 1 WHERE id = $1 RETURNING telegram',
       [req.params.id]
     );
+    if (q.rows.length) pool.query("INSERT INTO tg_click_log(ad_id) VALUES ($1)", [parseInt(req.params.id, 10)]).catch(() => {});
     const tg = q.rows[0] && q.rows[0].telegram;
     if (tg) return res.redirect(302, 'https://t.me/' + String(tg).replace(/^@/, ''));
   } catch (e) { console.error('go redirect failed:', e.message); }
@@ -757,12 +758,32 @@ app.get('/api/admin/events/summary', adminOnly, async (req, res) => {
   res.json(q.rows);
 });
 
-// Клики по анкетам из канала, с сортировкой (desc — больше всего, asc — меньше всего/новые)
+// Клики из канала по дням (разбивка сегодня/вчера/…), часовой пояс Киева
+app.get('/api/admin/tg-clicks-daily', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT to_char((created_at AT TIME ZONE 'Europe/Kiev')::date,'YYYY-MM-DD') AS d, count(*)::int n " +
+    "FROM tg_click_log WHERE created_at >= now() - interval '13 days' GROUP BY d ORDER BY d DESC");
+  res.json(q.rows);
+});
+
+// Клики по анкетам из канала: сортировка (desc/asc) + период (all/today/yesterday/7d)
 app.get('/api/admin/top-clicks', adminOnly, async (req, res) => {
   const asc = req.query.order === 'asc';
+  const period = ['today', 'yesterday', '7d'].includes(req.query.period) ? req.query.period : 'all';
+  if (period === 'all') {
+    const q = await pool.query(
+      "SELECT id, name, city, gender, telegram, clicks, tg_clicks AS cnt, created_at FROM ads " +
+      "WHERE status='approved' AND is_demo=false ORDER BY tg_clicks " + (asc ? "ASC" : "DESC") + ", id DESC LIMIT 25");
+    return res.json(q.rows);
+  }
+  let cond;
+  if (period === 'today')     cond = "(l.created_at AT TIME ZONE 'Europe/Kiev')::date = (now() AT TIME ZONE 'Europe/Kiev')::date";
+  else if (period === 'yesterday') cond = "(l.created_at AT TIME ZONE 'Europe/Kiev')::date = (now() AT TIME ZONE 'Europe/Kiev')::date - 1";
+  else cond = "l.created_at >= now() - interval '7 days'";
   const q = await pool.query(
-    "SELECT id, name, city, gender, telegram, clicks, tg_clicks, created_at FROM ads " +
-    "WHERE status='approved' AND is_demo=false ORDER BY tg_clicks " + (asc ? "ASC" : "DESC") + ", id DESC LIMIT 25");
+    "SELECT a.id, a.name, a.city, a.gender, a.telegram, a.clicks, count(l.id)::int AS cnt, a.created_at " +
+    "FROM ads a LEFT JOIN tg_click_log l ON l.ad_id = a.id AND " + cond + " " +
+    "WHERE a.status='approved' AND a.is_demo=false GROUP BY a.id ORDER BY cnt " + (asc ? "ASC" : "DESC") + ", a.id DESC LIMIT 25");
   res.json(q.rows);
 });
 
