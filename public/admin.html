@@ -218,6 +218,14 @@ function avatar(g,n){return `<div class="ava ${g}">${(n||'?')[0]}</div>`;}
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function online(b){return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${b?'var(--ok)':'#5a5346'};margin-right:5px"></span>`;}
 function dt(s){ if(!s)return '—'; const d=new Date(s); if(isNaN(d))return '—'; return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function fmtEta(sec){
+  if(sec==null) return '';
+  if(sec<=60) return 'публикуется в ближайшую минуту';
+  const m=Math.round(sec/60);
+  if(m<60) return 'опубликуется через ~'+m+' мин';
+  const h=Math.floor(m/60), mm=m%60;
+  return 'опубликуется через ~'+h+' ч'+(mm?' '+mm+' мин':'');
+}
 
 /* ── навигация ── */
 const TITLES={overview:'Обзор',moderation:'Модерация анкет',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
@@ -328,7 +336,8 @@ async function loadQueue(){
     return `<div class="row">${avatar(a.gender,a.name)}
       <div class="main"><div class="nm">${a.name}, ${a.age} <span class="tag ${a.gender}">${gl}</span></div>
       <div class="meta">${a.city}${a.is_demo?' · <span style="color:var(--gold)">пример</span>':' · '+a.telegram} · сайт: ${a.clicks} · канал: ${a.tg_clicks||0}${a.budget?' · МП: '+a.budget:''}</div>
-      <div class="desc">${a.description}</div></div>
+      <div class="desc">${a.description}</div>
+      ${a.status==='pending'&&a.eta!=null?`<div class="meta" style="color:var(--gold);margin-top:6px">⏱ ${fmtEta(a.eta)}</div>`:''}</div>
       <div class="acts">${acts}</div></div>`;
   }).join('');
 }
