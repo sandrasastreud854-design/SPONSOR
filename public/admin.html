@@ -6,38 +6,62 @@
 <title>SponsorMP — админ</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#15110D;--card:#211A14;--card-2:#2A2119;--gold:#C9A24B;--gold-dim:#9A7E3C;--text:#EDE6DB;--muted:#9A8E7D;--line:#352B20;--male:#5B7A99;--female:#C27B7B;--ok:#3E9D6E;--rej:#B4483C;}
+:root{--bg:#15110D;--panel:#1B1510;--card:#211A14;--card-2:#2A2119;--gold:#C9A24B;--gold-dim:#9A7E3C;--text:#EDE6DB;--muted:#9A8E7D;--line:#352B20;--male:#5B7A99;--female:#C27B7B;--ok:#3E9D6E;--rej:#B4483C;}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:'Manrope',system-ui,Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
-.wrap{max-width:1040px;margin:0 auto;padding:22px 18px 70px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
-.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,var(--gold),var(--gold-dim));display:grid;place-items:center;color:#15110D;font-weight:800;font-size:17px}
-h1{font-size:20px;font-weight:600}
-h1 b{color:var(--gold)}
 .btn{border:none;border-radius:9px;cursor:pointer;font-weight:600;padding:9px 16px;font-size:14px;color:inherit;font-family:inherit}
 .btn:active{transform:translateY(1px)}
 .btn-gold{background:linear-gradient(145deg,var(--gold),var(--gold-dim));color:#15110D}
 .btn-ok{background:rgba(62,157,110,.16);color:var(--ok)}
 .btn-rej{background:rgba(180,72,60,.16);color:var(--rej)}
 .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-input{font-family:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none}
-input:focus{border-color:var(--gold-dim)}
-#gate{max-width:360px;margin:12vh auto 0;text-align:center}
+.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,var(--gold),var(--gold-dim));display:grid;place-items:center;color:#15110D;font-weight:800;font-size:17px;flex:none}
+input,textarea{font-family:inherit;font-size:15px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none}
+input:focus,textarea:focus{border-color:var(--gold-dim)}
+
+/* ── login ── */
+#gate{max-width:360px;margin:12vh auto 0;text-align:center;padding:0 18px}
 #gate .mark{margin:0 auto 16px;width:48px;height:48px;font-size:22px;border-radius:12px}
-#gate h2{font-weight:600;margin-bottom:6px}
+#gate h2{font-weight:700;margin-bottom:6px}
 #gate p{color:var(--muted);font-size:14px;margin-bottom:18px}
 #gate input{width:100%;margin-bottom:12px}
 #gate .btn{width:100%}
 #gateErr{color:var(--rej);font-size:13px;margin-top:10px;display:none}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px}
+
+/* ── shell ── */
+.app{display:flex;min-height:100vh}
+.side{width:236px;flex:none;background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
+.brand .t{font-size:17px;font-weight:700}.brand .t b{color:var(--gold)}
+.nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;flex:1}
+.nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:var(--muted);cursor:pointer;font-weight:600;font-size:14.5px;white-space:nowrap}
+.nav a:hover{background:var(--card);color:var(--text)}
+.nav a.active{background:var(--card);color:var(--gold)}
+.nav a .ic{width:20px;text-align:center;font-size:15px;flex:none}
+.nav a .pill{margin-left:auto;background:var(--rej);color:#fff;font-size:11px;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;padding:0 5px;display:none}
+.nav a .pill.on{display:inline-block}
+.sidefoot{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.sidefoot .btn{width:100%}
+
+.content{flex:1;min-width:0}
+.chead{position:sticky;top:0;z-index:5;background:rgba(21,17,13,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:16px 26px;display:flex;align-items:center;gap:12px}
+.chead h2{font-size:19px;font-weight:700}
+.chead .re{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:9px;padding:7px 13px;cursor:pointer;font-family:inherit;font-weight:600;font-size:13px}
+.chead .re:hover{color:var(--gold);border-color:var(--gold-dim)}
+.inner{padding:24px 26px 70px;max-width:1080px}
+.panel{display:none}
+
+/* ── components ── */
+.sub{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:4px 0 12px}
+.sub.mt{margin-top:30px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:8px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px}
 .stat b{display:block;font-size:26px;color:var(--gold);font-weight:700}
 .stat span{font-size:13px;color:var(--muted)}
-section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-items:center;gap:8px}
-.count{font-size:12px;background:var(--card-2);color:var(--muted);padding:2px 9px;border-radius:20px}
-.grid{display:grid;gap:12px;margin-bottom:30px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;gap:12px}
 .row{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:15px;display:flex;gap:13px;align-items:flex-start;flex-wrap:wrap}
 .ava{width:42px;height:42px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-weight:700}
 .ava.m{background:rgba(91,122,153,.16);color:var(--male)}
@@ -49,22 +73,28 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
 .tag{font-size:11px;font-weight:600;padding:3px 9px;border-radius:14px}
 .tag.m{background:rgba(91,122,153,.15);color:var(--male)}
 .tag.w{background:rgba(194,123,123,.15);color:var(--female)}
-.acts{display:flex;gap:8px;align-items:center}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rank{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:6px}
 .rank .r{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .rank .r:last-child{border-bottom:none}
 .rank .n{color:var(--gold);font-weight:700;width:22px}
 .rank .cl{margin-left:auto;font-weight:700;color:var(--gold)}
 .rank .cl span{color:var(--muted);font-weight:400;font-size:12px}
-.empty{color:var(--muted);text-align:center;padding:24px}
-.topbar{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
-.tab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
-.tab.active{color:var(--gold);border-color:var(--gold-dim)}
-.logout{margin-left:auto}
-.atab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
-.atab.active{color:var(--gold);border-color:var(--gold-dim)}
-.ctab{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
-.ctab.active{color:var(--gold);border-color:var(--gold-dim)}
+.empty{color:var(--muted);text-align:center;padding:30px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{padding:8px 15px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.chip.active{color:var(--gold);border-color:var(--gold-dim)}
+.lbl{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600}
+
+@media(max-width:860px){
+  .app{flex-direction:column}
+  .side{width:100%;height:auto;position:sticky;top:0;z-index:10;flex-direction:column;padding:10px 10px 8px}
+  .brand{padding:4px 6px 10px}
+  .nav{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px}
+  .nav a{flex:none}.nav a .ic{display:none}
+  .sidefoot{display:none}
+  .chead{padding:14px 16px}.inner{padding:18px 16px 60px}
+}
 </style>
 </head>
 <body>
@@ -78,116 +108,170 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
   <div id="gateErr">Неверный пароль</div>
 </div>
 
-<div class="wrap" id="dash" style="display:none">
-  <header>
-    <div class="mark">S</div>
-    <h1>Sponsor<b>MP</b> · панель</h1>
-    <button class="btn btn-ghost logout" id="logout">Выйти</button>
-  </header>
+<div class="app" id="dash" style="display:none">
+  <aside class="side">
+    <div class="brand"><div class="mark">S</div><div class="t">Sponsor<b>MP</b></div></div>
+    <nav class="nav">
+      <a data-nav="overview" class="active"><span class="ic">📊</span>Обзор</a>
+      <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
+      <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
+      <a data-nav="users"><span class="ic">👥</span>Пользователи</a>
+      <a data-nav="chats"><span class="ic">💬</span>Чаты<span class="pill" id="pillFlag">0</span></a>
+      <a data-nav="broadcasts"><span class="ic">📢</span>Рассылки</a>
+      <a data-nav="sessions"><span class="ic">🕑</span>Сессии</a>
+      <a data-nav="events"><span class="ic">⚡</span>События</a>
+      <a data-nav="settings"><span class="ic">⚙️</span>Настройки</a>
+    </nav>
+    <div class="sidefoot"><button class="btn btn-ghost" id="logout">Выйти</button></div>
+  </aside>
 
-  <div class="stats" id="stats"></div>
+  <main class="content">
+    <div class="chead"><h2 id="secTitle">Обзор</h2><button class="re" id="refresh">↻ Обновить</button></div>
+    <div class="inner">
 
-  <div class="topbar">
-    <button class="tab active" data-s="pending">На модерации</button>
-    <button class="tab" data-s="approved">Одобренные</button>
-    <button class="tab" data-s="rejected">Отклонённые</button>
-  </div>
-  <section>
-    <h3>Анкеты <span class="count" id="qCount">0</span></h3>
-    <div class="grid" id="queue"></div>
-  </section>
+      <!-- ОБЗОР -->
+      <div class="panel" id="panel-overview">
+        <div class="sub">Сайт</div>
+        <div class="stats" id="stats"></div>
+        <div class="sub mt">Аккаунты и активность</div>
+        <div class="stats" id="accStats"></div>
+      </div>
 
-  <section>
-    <h3>Клики по анкетам из канала</h3>
-    <div id="tgDaily" class="stats" style="margin-bottom:14px"></div>
-    <div class="topbar" style="margin-bottom:12px;flex-wrap:wrap;gap:8px;align-items:center">
-      <button class="ctab active" data-period="all">Всё время</button>
-      <button class="ctab" data-period="today">Сегодня</button>
-      <button class="ctab" data-period="yesterday">Вчера</button>
-      <button class="ctab" data-period="7d">7 дней</button>
-      <span style="width:12px;display:inline-block"></span>
-      <button class="ctab active" id="clicksDesc">Больше ↓</button>
-      <button class="ctab" id="clicksAsc">Меньше ↑</button>
+      <!-- МОДЕРАЦИЯ -->
+      <div class="panel" id="panel-moderation">
+        <div class="chips">
+          <button class="chip active" data-s="pending">На модерации</button>
+          <button class="chip" data-s="approved">Одобренные</button>
+          <button class="chip" data-s="rejected">Отклонённые</button>
+        </div>
+        <div class="grid" id="queue"></div>
+      </div>
+
+      <!-- КЛИКИ -->
+      <div class="panel" id="panel-clicks">
+        <div class="sub">Клики из канала по дням</div>
+        <div class="stats" id="tgDaily" style="margin-bottom:18px"></div>
+        <div class="sub">Анкеты — клики из канала</div>
+        <div class="chips">
+          <button class="chip active" data-period="all">Всё время</button>
+          <button class="chip" data-period="today">Сегодня</button>
+          <button class="chip" data-period="yesterday">Вчера</button>
+          <button class="chip" data-period="7d">7 дней</button>
+          <span style="flex:1"></span>
+          <button class="chip active" id="clicksDesc">Больше ↓</button>
+          <button class="chip" id="clicksAsc">Меньше ↑</button>
+        </div>
+        <div class="rank" id="top"></div>
+      </div>
+
+      <!-- АККАУНТЫ (users/chats/broadcasts/sessions/events) -->
+      <div class="panel" id="panel-accounts">
+        <div id="accPanel"><div class="empty">Загрузка…</div></div>
+      </div>
+
+      <!-- НАСТРОЙКИ -->
+      <div class="panel" id="panel-settings">
+        <div class="sub">Контакты сервиса</div>
+        <div class="card" style="max-width:460px;margin-bottom:28px">
+          <label class="lbl">Telegram поддержки (без @)</label>
+          <input id="setSupport" placeholder="support_username" style="width:100%;margin-bottom:14px">
+          <label class="lbl">Telegram-канал (без @)</label>
+          <input id="setChannel" placeholder="channel_username" style="width:100%;margin-bottom:14px">
+          <button class="btn btn-gold" id="saveSettings">Сохранить</button>
+          <span id="setSaved" style="display:none;color:var(--ok);margin-left:10px;font-size:14px">Сохранено ✓</span>
+        </div>
+
+        <div class="sub">Закреп в канале</div>
+        <div class="card" style="max-width:520px;margin-bottom:28px">
+          <label class="lbl">Текст сообщения</label>
+          <textarea id="pinText" style="width:100%;min-height:90px;resize:vertical;margin-bottom:14px">Хочешь разместить своё объявление? Жми кнопку ниже — заполни анкету на сайте, пройди модерацию, и она появится здесь, в канале.</textarea>
+          <label class="lbl">Текст кнопки</label>
+          <input id="pinBtn" value="📝 Разместить объявление" style="width:100%;margin-bottom:14px">
+          <label class="lbl">Ссылка</label>
+          <input id="pinUrl" value="https://sponsor-ld48.onrender.com/submit" style="width:100%;margin-bottom:14px">
+          <button class="btn btn-gold" id="sendPin">Отправить и закрепить</button>
+          <span id="pinMsg" style="display:none;margin-left:10px;font-size:14px"></span>
+        </div>
+
+        <div class="sub">Демо-анкеты (наполнение витрины)</div>
+        <div class="card" style="max-width:560px">
+          <p style="color:var(--muted);font-size:14px;margin-bottom:14px">60 примеров (30 мужских + 30 женских) с видимой пометкой «Пример». Без фото и без реальных контактов — только чтобы лента не была пустой. Когда появятся живые анкеты — удали примеры одной кнопкой.</p>
+          <button class="btn btn-gold" id="seedDemo">Добавить 60 демо-анкет</button>
+          <button class="btn btn-rej" id="delDemo" style="margin-left:8px">Удалить все примеры</button>
+          <span id="demoMsg" style="display:none;margin-left:10px;font-size:14px"></span>
+        </div>
+      </div>
+
     </div>
-    <div class="rank" id="top"></div>
-  </section>
-
-  <section>
-    <h3>Контакты сервиса</h3>
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:460px">
-      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Telegram поддержки (без @)</label>
-      <input id="setSupport" placeholder="support_username" style="width:100%;margin-bottom:14px">
-      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Telegram-канал (без @)</label>
-      <input id="setChannel" placeholder="channel_username" style="width:100%;margin-bottom:14px">
-      <button class="btn btn-gold" id="saveSettings">Сохранить</button>
-      <span id="setSaved" style="display:none;color:var(--ok);margin-left:10px;font-size:14px">Сохранено ✓</span>
-    </div>
-  </section>
-
-  <section>
-    <h3>Закреп в канале</h3>
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:520px">
-      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Текст сообщения</label>
-      <textarea id="pinText" style="width:100%;min-height:90px;resize:vertical;font-family:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none;margin-bottom:14px">Хочешь разместить своё объявление? Жми кнопку ниже — заполни анкету на сайте, пройди модерацию, и она появится здесь, в канале.</textarea>
-      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Текст кнопки</label>
-      <input id="pinBtn" value="📝 Разместить объявление" style="width:100%;margin-bottom:14px">
-      <label style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:600">Ссылка</label>
-    <input id="pinUrl" value="https://sponsor-ld48.onrender.com/submit" style="width:100%;margin-bottom:14px">
-      <button class="btn btn-gold" id="sendPin">Отправить и закрепить</button>
-      <span id="pinMsg" style="display:none;margin-left:10px;font-size:14px"></span>
-    </div>
-  </section>
-
-  <section>
-    <h3>Демо-анкеты (наполнение витрины)</h3>
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;max-width:560px">
-      <p style="color:var(--muted);font-size:14px;margin-bottom:14px">60 примеров (30 мужских + 30 женских) с видимой пометкой «Пример». Без фото и без реальных контактов — только чтобы лента не была пустой. Когда появятся живые анкеты — удали примеры одной кнопкой.</p>
-      <button class="btn btn-gold" id="seedDemo">Добавить 60 демо-анкет</button>
-      <button class="btn btn-rej" id="delDemo" style="margin-left:8px">Удалить все примеры</button>
-      <span id="demoMsg" style="display:none;margin-left:10px;font-size:14px"></span>
-    </div>
-  </section>
-
-  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0 26px">
-  <h1 style="margin-bottom:16px">Аккаунты и активность</h1>
-  <div class="stats" id="accStats"></div>
-  <div class="topbar" id="accNav">
-    <button class="atab active" data-a="users">Пользователи</button>
-    <button class="atab" data-a="chats">Чаты (модерация)</button>
-    <button class="atab" data-a="broadcasts">Рассылки</button>
-    <button class="atab" data-a="sessions">Сессии</button>
-    <button class="atab" data-a="events">События · клики</button>
-  </div>
-  <section><div id="accPanel"><div class="empty">Загрузка…</div></div></section>
+  </main>
 </div>
 
 <script>
 const $=s=>document.querySelector(s);
 let KEY=localStorage.getItem('smp_key')||'';
-let curStatus='pending';
+let curStatus='pending', currentNav='overview';
 
 function api(path,opts={}){
   return fetch(path,{...opts,headers:{...(opts.headers||{}),'x-admin-key':KEY,'Content-Type':'application/json'}});
 }
 function avatar(g,n){return `<div class="ava ${g}">${(n||'?')[0]}</div>`;}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function online(b){return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${b?'var(--ok)':'#5a5346'};margin-right:5px"></span>`;}
+function dt(s){ if(!s)return '—'; const d=new Date(s); if(isNaN(d))return '—'; return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 
+/* ── навигация ── */
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+function show(nav){
+  currentNav=nav;
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
+  $('#secTitle').textContent=TITLES[nav]||'';
+  document.querySelectorAll('.panel').forEach(p=>p.style.display='none');
+  $('#panel-'+PANEL[nav]).style.display='block';
+  reload();
+  try{ document.querySelector('.content').scrollTo(0,0); window.scrollTo(0,0);}catch(e){}
+}
+function reload(){
+  const nav=currentNav;
+  if(nav==='overview'){ loadStats(); loadAccStats(); }
+  else if(nav==='moderation'){ loadQueue(); loadStats(); }
+  else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
+  else if(nav==='settings'){ loadSettings(); }
+  else { accView=nav; loadAccPanel(); }
+  loadBadges();
+}
+function loadAll(){ reload(); }
+document.querySelectorAll('.nav a').forEach(a=>a.onclick=()=>show(a.dataset.nav));
+$('#refresh').onclick=reload;
+
+/* индикаторы в меню: модерация (pending) + чаты (мат) */
+async function loadBadges(){
+  try{
+    const d=await (await api('/api/admin/overview')).json();
+    const pm=$('#pillMod'); pm.textContent=d.pending||0; pm.classList.toggle('on',(d.pending||0)>0);
+    const pf=$('#pillFlag'); pf.textContent=d.flaggedMessages||0; pf.classList.toggle('on',(d.flaggedMessages||0)>0);
+  }catch(e){}
+}
+
+/* ── вход ── */
 async function tryEnter(k){
   KEY=k;
   let r;
   try{ r=await api('/api/admin/stats'); }
   catch(e){
-    if(localStorage.getItem('smp_key')){ $('#gate').style.display='none'; $('#dash').style.display='block'; setTimeout(loadAll,1500); return; }
+    if(localStorage.getItem('smp_key')){ $('#gate').style.display='none'; $('#dash').style.display='flex'; setTimeout(()=>show('overview'),1200); return; }
     $('#gateErr').textContent='Нет связи с сервером'; $('#gateErr').style.display='block'; return;
   }
   if(r.status===401){ $('#gateErr').textContent='Неверный пароль'; $('#gateErr').style.display='block'; return; }
   localStorage.setItem('smp_key',KEY);
-  $('#gate').style.display='none'; $('#dash').style.display='block';
-  loadAll();
+  $('#gate').style.display='none'; $('#dash').style.display='flex';
+  show('overview');
 }
 $('#enter').onclick=()=>tryEnter($('#key').value.trim());
 $('#key').addEventListener('keydown',e=>{if(e.key==='Enter')tryEnter($('#key').value.trim());});
 $('#logout').onclick=()=>{localStorage.removeItem('smp_key');location.reload();};
 
+/* ── обзор: статистика ── */
 async function loadStats(){
   const d=await (await api('/api/admin/stats')).json();
   $('#stats').innerHTML=[
@@ -195,6 +279,17 @@ async function loadStats(){
     ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['Переходов с канала',d.pinClicks],['На модерации',d.pending],['Одобрено',d.approved]
   ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
 }
+async function loadAccStats(){
+  try{
+    const d=await (await api('/api/admin/overview')).json();
+    $('#accStats').innerHTML=[
+      ['Пользователей',d.users],['Онлайн сейчас',d.online],['Новых сегодня',d.newToday],
+      ['Входов сегодня',d.sessionsToday],['Сообщений сегодня',d.messagesToday],['Рассылок сегодня',d.broadcastsToday],['Сообщений с матом',d.flaggedMessages]
+    ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
+  }catch(e){}
+}
+
+/* ── клики из канала ── */
 let clicksOrder='desc', clicksPeriod='all';
 async function loadTgDaily(){
   let rows; try{ rows=await (await api('/api/admin/tg-clicks-daily')).json(); }catch(e){ return; }
@@ -214,15 +309,16 @@ async function loadTopClicks(){
     `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city} · ${a.telegram}</div></div><div class="cl">${a.cnt||0} <span>${lbl}</span></div></div>`
   ).join('') : '<div class="empty">Пока нет анкет</div>';
 }
-document.querySelectorAll('.ctab[data-period]').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('.ctab[data-period]').forEach(x=>x.classList.remove('active'));
+document.querySelectorAll('.chip[data-period]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.chip[data-period]').forEach(x=>x.classList.remove('active'));
   b.classList.add('active'); clicksPeriod=b.dataset.period; loadTopClicks();
 });
 $('#clicksDesc').onclick=()=>{ clicksOrder='desc'; $('#clicksDesc').classList.add('active'); $('#clicksAsc').classList.remove('active'); loadTopClicks(); };
 $('#clicksAsc').onclick=()=>{ clicksOrder='asc'; $('#clicksAsc').classList.add('active'); $('#clicksDesc').classList.remove('active'); loadTopClicks(); };
+
+/* ── модерация анкет ── */
 async function loadQueue(){
   const rows=await (await api('/api/admin/ads?status='+curStatus)).json();
-  $('#qCount').textContent=rows.length;
   if(!rows.length){$('#queue').innerHTML='<div class="empty">Пусто</div>';return;}
   $('#queue').innerHTML=rows.map(a=>{
     const gl=a.gender==='m'?'Мужчина':'Девушка';
@@ -236,6 +332,15 @@ async function loadQueue(){
       <div class="acts">${acts}</div></div>`;
   }).join('');
 }
+document.querySelectorAll('.chip[data-s]').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.chip[data-s]').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); curStatus=t.dataset.s; loadQueue();
+});
+window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadQueue();loadStats();loadBadges();};
+window.reject =async id=>{await api('/api/admin/ads/'+id+'/reject',{method:'POST'});loadQueue();loadStats();loadBadges();};
+window.del    =async id=>{if(confirm('Удалить анкету безвозвратно?')){await api('/api/admin/ads/'+id,{method:'DELETE'});loadQueue();loadStats();loadBadges();}};
+
+/* ── настройки: контакты / закреп / демо ── */
 async function loadSettings(){
   try{
     const s=await (await fetch('/api/settings')).json();
@@ -258,44 +363,27 @@ $('#sendPin').onclick=async()=>{
   }catch(e){ m.style.color='var(--rej)'; m.textContent='Нет связи с сервером'; }
   btn.disabled=false;
 };
-
-// Поля закрепа сохраняются локально, чтобы не слетали после обновления
 ['pinText','pinBtn','pinUrl'].forEach(id=>{
   const el=$('#'+id); if(!el) return;
   const k='smp_'+id;
   const saved=localStorage.getItem(k); if(saved!==null) el.value=saved;
   el.addEventListener('input',()=>localStorage.setItem(k,el.value));
 });
-function loadAll(){loadStats();loadQueue();loadSettings();loadTgDaily();loadTopClicks();loadAccStats();loadAccPanel();}
-
 $('#seedDemo').onclick=async()=>{
   const m=$('#demoMsg'); m.style.display='inline'; m.style.color='var(--muted)'; m.textContent='Добавляю…';
   try{ const r=await api('/api/admin/seed-demo',{method:'POST'}); const d=await r.json();
-    m.style.color='var(--ok)'; m.textContent=d.already?('Примеры уже добавлены ('+d.count+')'):('Добавлено '+d.inserted+' анкет ✓'); loadAll();
+    m.style.color='var(--ok)'; m.textContent=d.already?('Примеры уже добавлены ('+d.count+')'):('Добавлено '+d.inserted+' анкет ✓');
   }catch(e){ m.style.color='var(--rej)'; m.textContent='Ошибка'; }
 };
 $('#delDemo').onclick=async()=>{
   if(!confirm('Удалить ВСЕ демо-анкеты?'))return;
   const m=$('#demoMsg'); m.style.display='inline'; m.style.color='var(--muted)'; m.textContent='Удаляю…';
-  try{ await api('/api/admin/demo',{method:'DELETE'}); m.style.color='var(--ok)'; m.textContent='Удалено ✓'; loadAll();
+  try{ await api('/api/admin/demo',{method:'DELETE'}); m.style.color='var(--ok)'; m.textContent='Удалено ✓';
   }catch(e){ m.style.color='var(--rej)'; m.textContent='Ошибка'; }
 };
 
-/* ===== Аккаунты и активность ===== */
-const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function online(b){return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${b?'var(--ok)':'#5a5346'};margin-right:5px"></span>`;}
-function dt(s){ if(!s)return '—'; const d=new Date(s); if(isNaN(d))return '—'; return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+/* ── аккаунты: users / chats / broadcasts / sessions / events ── */
 let accView='users', chatsFlagged=false;
-
-async function loadAccStats(){
-  try{
-    const d=await (await api('/api/admin/overview')).json();
-    $('#accStats').innerHTML=[
-      ['Пользователей',d.users],['Онлайн сейчас',d.online],['Новых сегодня',d.newToday],
-      ['Входов сегодня',d.sessionsToday],['Сообщений сегодня',d.messagesToday],['Рассылок сегодня',d.broadcastsToday],['Сообщений с матом',d.flaggedMessages]
-    ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
-  }catch(e){}
-}
 async function loadAccPanel(){
   const box=$('#accPanel'); if(!box)return; box.innerHTML='<div class="empty">Загрузка…</div>';
   try{
@@ -328,26 +416,14 @@ async function loadAccPanel(){
         <div class="meta" style="font-size:12px">${esc((s.ua||'').slice(0,60))} · ${esc(s.ip||'')}</div></div></div>`).join('')+'</div>';
     } else if(accView==='events'){
       const [sum,rec]=await Promise.all([ (await api('/api/admin/events/summary')).json(), (await api('/api/admin/events')).json() ]);
-      const names={page_view:'Открытий страниц',open_ad:'Открытий анкет',click_submit:'«Подать» клик',click_write:'«Написать» клик',open_auth:'Вход/рег. клик',click_cta:'Клик по баннеру рег.',register:'Регистраций',login:'Входов',logout:'Выходов',message:'Сообщений',broadcast:'Рассылок',open_chat:'Открытий чата',send_message:'Отправок',search:'Поиск',filter:'Фильтр'};
-      box.innerHTML='<div class="stats">'+(sum.length?sum.map(s=>`<div class="stat"><b>${s.n}</b><span>${names[s.kind]||esc(s.kind)}</span></div>`).join(''):'<div class="empty">Нет событий</div>')+'</div>'+
-        '<h3 style="margin:18px 0 12px">Последние события</h3>'+(!rec.length?'<div class="empty">Пусто</div>':'<div class="rank">'+rec.map(e=>`<div class="r"><div style="flex:1"><b style="color:var(--text)">${names[e.kind]||esc(e.kind)}</b> ${e.target?`<span style="color:var(--muted)">${esc(e.target)}</span>`:''}</div><div style="color:var(--muted);font-size:13px">${e.login?'@'+esc(e.login):'гость'} · ${dt(e.created_at)}</div></div>`).join('')+'</div>');
+      const names={page_view:'Открытий страниц',open_ad:'Открытий анкет',click_submit:'«Подать» клик',click_write:'«Написать» клик',open_auth:'Вход/рег. клик',click_cta:'Клик по баннеру рег.',register:'Регистраций',login:'Входов',logout:'Выходов',message:'Сообщений',broadcast:'Рассылок',open_chat:'Открытий чата',send_message:'Отправок',view_profile:'Открытий профиля',search:'Поиск',filter:'Фильтр'};
+      box.innerHTML='<div class="sub">Сводка</div><div class="stats" style="margin-bottom:22px">'+(sum.length?sum.map(s=>`<div class="stat"><b>${s.n}</b><span>${names[s.kind]||esc(s.kind)}</span></div>`).join(''):'<div class="empty">Нет событий</div>')+'</div>'+
+        '<div class="sub">Последние события</div>'+(!rec.length?'<div class="empty">Пусто</div>':'<div class="rank">'+rec.map(e=>`<div class="r"><div style="flex:1"><b style="color:var(--text)">${names[e.kind]||esc(e.kind)}</b> ${e.target?`<span style="color:var(--muted)">${esc(e.target)}</span>`:''}</div><div style="color:var(--muted);font-size:13px">${e.login?'@'+esc(e.login):'гость'} · ${dt(e.created_at)}</div></div>`).join('')+'</div>');
     }
   }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
 }
-document.querySelectorAll('.atab').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('.atab').forEach(x=>x.classList.remove('active'));
-  t.classList.add('active'); accView=t.dataset.a; loadAccPanel();
-});
-window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); loadAccStats(); };
-window.delMsg=async id=>{ if(confirm('Удалить сообщение?')){ await api('/api/admin/messages/'+id,{method:'DELETE'}); loadAccPanel(); } };
-window.approve=async id=>{await api('/api/admin/ads/'+id+'/approve',{method:'POST'});loadAll();};
-window.reject =async id=>{await api('/api/admin/ads/'+id+'/reject',{method:'POST'});loadAll();};
-window.del    =async id=>{if(confirm('Удалить анкету безвозвратно?')){await api('/api/admin/ads/'+id,{method:'DELETE'});loadAll();}};
-
-document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
-  t.classList.add('active'); curStatus=t.dataset.s; loadQueue();
-});
+window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); };
+window.delMsg=async id=>{ if(confirm('Удалить сообщение?')){ await api('/api/admin/messages/'+id,{method:'DELETE'}); loadAccPanel(); loadBadges(); } };
 
 if(KEY) tryEnter(KEY);
 </script>
