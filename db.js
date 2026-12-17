@@ -149,8 +149,17 @@ async function init() {
     CREATE INDEX IF NOT EXISTS idx_msg_to      ON messages (to_id);
     CREATE INDEX IF NOT EXISTS idx_sess_user   ON sessions (user_id);
     CREATE INDEX IF NOT EXISTS idx_events_user ON events (user_id);
+    -- ── Лог кликов по кнопке в канале (для разбивки по дням) ──
+    CREATE TABLE IF NOT EXISTS tg_click_log (
+      id         SERIAL PRIMARY KEY,
+      ad_id      INT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
     CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind);
     CREATE INDEX IF NOT EXISTS idx_pv_target   ON profile_views (target_id);
+    CREATE INDEX IF NOT EXISTS idx_tgclick_at  ON tg_click_log (created_at);
+    CREATE INDEX IF NOT EXISTS idx_tgclick_ad  ON tg_click_log (ad_id);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
   await pool.query("INSERT INTO settings(k,v) VALUES ('channel_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.CHANNEL_TG || '']);
