@@ -441,8 +441,8 @@ function timeAgo(ts){
 
 function cardHTML(a){
   const gl = a.g==='m'?'Мужчина':'Девушка';
-  const cover = (a.photos && a.photos.length)
-    ? `<div class="c-cover"><img src="${a.photos[0]}" alt="" loading="lazy" decoding="async">${a.photos.length>1?`<span class="c-count">+${a.photos.length-1}</span>`:''}</div>`
+  const cover = a.np
+    ? `<div class="c-cover"><img src="/api/ads/${a.id}/photo/0" alt="" loading="lazy" decoding="async">${a.np>1?`<span class="c-count">+${a.np-1}</span>`:''}</div>`
     : '';
   return `<article class="card" data-g="${a.g}" data-id="${a.id}">
     ${cover}
@@ -526,13 +526,13 @@ function openAd(id){
   const a=ads.find(x=>String(x.id)===String(id)); if(!a) return;
   const gl=a.g==='m'?'Мужчина':'Девушка';
   const g=document.getElementById('adGallery');
-  if(a.photos && a.photos.length){
-    const imgs=a.photos.map((p,i)=>`<img src="${p}" alt="" decoding="async"${i?' loading="lazy"':''}>`).join('');
-    const multi=a.photos.length>1;
+  if(a.np){
+    const imgs=Array.from({length:a.np},(_,i)=>`<img src="/api/ads/${a.id}/photo/${i}" alt="" decoding="async"${i?' loading="lazy"':''}>`).join('');
+    const multi=a.np>1;
     g.innerHTML=`<div class="ad-scroller" id="adScroller">${imgs}</div>`+(multi?
       `<button class="ad-nav prev" id="adPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
        <button class="ad-nav next" id="adNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-       <div class="ad-dots" id="adDots">${a.photos.map((_,i)=>`<span class="ad-dot${i===0?' on':''}"></span>`).join('')}</div>`:'');
+       <div class="ad-dots" id="adDots">${Array.from({length:a.np},(_,i)=>`<span class="ad-dot${i===0?' on':''}"></span>`).join('')}</div>`:'');
     g.style.display='block';
     if(multi){
       const sc=document.getElementById('adScroller');
@@ -566,7 +566,7 @@ function openAd(id){
 async function loadAds(){
   try{
     const d=await (await fetch('/api/ads')).json();
-    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,photos:a.photos||[],budget:a.budget||'',demo:!!a.is_demo,time:timeAgo(a.created_at)}));
+    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,np:a.nphotos||0,budget:a.budget||'',demo:!!a.is_demo,time:timeAgo(a.created_at)}));
   }catch(e){ ads=[]; }
   render();
 }
