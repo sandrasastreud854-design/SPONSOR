@@ -99,9 +99,15 @@ section h3{font-size:16px;font-weight:600;margin:0 0 12px;display:flex;align-ite
 
   <section>
     <h3>Клики по анкетам из канала</h3>
-    <div class="topbar" style="margin-bottom:12px">
-      <button class="ctab active" id="clicksDesc">Больше всего ↓</button>
-      <button class="ctab" id="clicksAsc">Меньше всего ↑</button>
+    <div id="tgDaily" class="stats" style="margin-bottom:14px"></div>
+    <div class="topbar" style="margin-bottom:12px;flex-wrap:wrap;gap:8px;align-items:center">
+      <button class="ctab active" data-period="all">Всё время</button>
+      <button class="ctab" data-period="today">Сегодня</button>
+      <button class="ctab" data-period="yesterday">Вчера</button>
+      <button class="ctab" data-period="7d">7 дней</button>
+      <span style="width:12px;display:inline-block"></span>
+      <button class="ctab active" id="clicksDesc">Больше ↓</button>
+      <button class="ctab" id="clicksAsc">Меньше ↑</button>
     </div>
     <div class="rank" id="top"></div>
   </section>
@@ -189,13 +195,29 @@ async function loadStats(){
     ['Кликов на сайте',d.clicksTotal],['Кликов в канале',d.tgClicksTotal],['Переходов с канала',d.pinClicks],['На модерации',d.pending],['Одобрено',d.approved]
   ].map(([t,v])=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`).join('');
 }
-let clicksOrder='desc';
+let clicksOrder='desc', clicksPeriod='all';
+async function loadTgDaily(){
+  let rows; try{ rows=await (await api('/api/admin/tg-clicks-daily')).json(); }catch(e){ return; }
+  if(!Array.isArray(rows)) rows=[];
+  const todayStr=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Kiev'});
+  const yStr=new Date(Date.now()-86400000).toLocaleDateString('en-CA',{timeZone:'Europe/Kiev'});
+  if(!rows.some(r=>r.d===todayStr)) rows.unshift({d:todayStr,n:0});
+  $('#tgDaily').innerHTML = rows.slice(0,10).map(r=>{
+    const label = r.d===todayStr?'Сегодня' : r.d===yStr?'Вчера' : (r.d.slice(8)+'.'+r.d.slice(5,7));
+    return `<div class="stat"><b>${r.n}</b><span>${label}</span></div>`;
+  }).join('');
+}
 async function loadTopClicks(){
-  const rows=await (await api('/api/admin/top-clicks?order='+clicksOrder)).json();
+  const rows=await (await api('/api/admin/top-clicks?order='+clicksOrder+'&period='+clicksPeriod)).json();
+  const lbl = clicksPeriod==='today'?'сегодня':clicksPeriod==='yesterday'?'вчера':clicksPeriod==='7d'?'за 7 дней':'в канале';
   $('#top').innerHTML = Array.isArray(rows)&&rows.length ? rows.map((a,i)=>
-    `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city} · ${a.telegram}</div></div><div class="cl">${a.tg_clicks||0} <span>в канале</span></div></div>`
+    `<div class="r"><span class="n">${i+1}</span>${avatar(a.gender,a.name)}<div><div class="nm" style="font-weight:600">${a.name}</div><div class="meta" style="font-size:13px;color:var(--muted)">${a.city} · ${a.telegram}</div></div><div class="cl">${a.cnt||0} <span>${lbl}</span></div></div>`
   ).join('') : '<div class="empty">Пока нет анкет</div>';
 }
+document.querySelectorAll('.ctab[data-period]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.ctab[data-period]').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); clicksPeriod=b.dataset.period; loadTopClicks();
+});
 $('#clicksDesc').onclick=()=>{ clicksOrder='desc'; $('#clicksDesc').classList.add('active'); $('#clicksAsc').classList.remove('active'); loadTopClicks(); };
 $('#clicksAsc').onclick=()=>{ clicksOrder='asc'; $('#clicksAsc').classList.add('active'); $('#clicksDesc').classList.remove('active'); loadTopClicks(); };
 async function loadQueue(){
@@ -244,7 +266,7 @@ $('#sendPin').onclick=async()=>{
   const saved=localStorage.getItem(k); if(saved!==null) el.value=saved;
   el.addEventListener('input',()=>localStorage.setItem(k,el.value));
 });
-function loadAll(){loadStats();loadQueue();loadSettings();loadTopClicks();loadAccStats();loadAccPanel();}
+function loadAll(){loadStats();loadQueue();loadSettings();loadTgDaily();loadTopClicks();loadAccStats();loadAccPanel();}
 
 $('#seedDemo').onclick=async()=>{
   const m=$('#demoMsg'); m.style.display='inline'; m.style.color='var(--muted)'; m.textContent='Добавляю…';
