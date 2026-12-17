@@ -194,10 +194,27 @@ app.get('/api/captcha', async (req, res) => {
 /* ---------- public: список одобренных ---------- */
 app.get('/api/ads', async (req, res) => {
   const q = await pool.query(
-    "SELECT id, gender, name, age, city, description, telegram, clicks, photos, budget, is_demo, created_at " +
+    "SELECT id, gender, name, age, city, description, telegram, clicks, " +
+    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, is_demo, created_at " +
     "FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 300"
   );
   res.json(q.rows);
+});
+
+// Фото анкеты отдаём отдельной картинкой (из JSON ленты base64 убран ради скорости).
+app.get('/api/ads/:id/photo/:idx', async (req, res) => {
+  const id = parseInt(req.params.id, 10), idx = parseInt(req.params.idx, 10);
+  if (!id || !(idx >= 0 && idx <= 10)) return res.status(404).end();
+  try {
+    const q = await pool.query("SELECT photos FROM ads WHERE id=$1 AND status='approved'", [id]);
+    const arr = q.rows[0] && q.rows[0].photos;
+    const d = Array.isArray(arr) ? arr[idx] : null;
+    const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(d || '');
+    if (!m) return res.status(404).end();
+    res.set('Content-Type', m[1]);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(Buffer.from(m[2], 'base64'));
+  } catch (e) { return res.status(404).end(); }
 });
 
 /* ---------- public: подать анкету ---------- */
@@ -511,7 +528,8 @@ app.put('/api/me', async (req, res) => {
 app.get('/api/me/ads', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query(
-    "SELECT id, gender, name, age, city, description, status, clicks, tg_clicks, photos, budget, created_at " +
+    "SELECT id, gender, name, age, city, description, status, clicks, tg_clicks, " +
+    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, created_at " +
     "FROM ads WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [u.id]);
   res.json(q.rows);
 });
