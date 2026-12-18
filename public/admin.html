@@ -115,6 +115,7 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
       <a data-nav="overview" class="active"><span class="ic">📊</span>Обзор</a>
       <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
       <a data-nav="verif"><span class="ic">✅</span>Верификация<span class="pill" id="pillVerif">0</span></a>
+      <a data-nav="trends"><span class="ic">📊</span>Динамика</a>
       <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
       <a data-nav="users"><span class="ic">👥</span>Пользователи</a>
       <a data-nav="chats"><span class="ic">💬</span>Чаты<span class="pill" id="pillFlag">0</span></a>
@@ -146,6 +147,18 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
           <button class="chip" data-s="rejected">Отклонённые</button>
         </div>
         <div class="grid" id="queue"></div>
+      </div>
+
+      <!-- ДИНАМИКА -->
+      <div class="panel" id="panel-trends">
+        <div class="sub">Динамика по дням — видно, растём мы или падаем</div>
+        <div id="trPeriod" style="display:flex;gap:8px;margin-bottom:14px">
+          <button class="chip on" data-d="7">7 дней</button>
+          <button class="chip" data-d="14">14 дней</button>
+          <button class="chip" data-d="30">30 дней</button>
+        </div>
+        <div id="trLegend" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+        <div id="trChart" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px"><div class="empty">Загрузка…</div></div>
       </div>
 
       <!-- ВЕРИФИКАЦИЯ -->
@@ -235,8 +248,8 @@ function fmtEta(sec){
 }
 
 /* ── навигация ── */
-const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
-const PANEL={overview:'overview',moderation:'moderation',verif:'verif',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',trends:'Динамика',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',verif:'verif',trends:'trends',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
 function show(nav){
   currentNav=nav;
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
@@ -251,6 +264,7 @@ function reload(){
   if(nav==='overview'){ loadStats(); loadAccStats(); }
   else if(nav==='moderation'){ loadQueue(); loadStats(); }
   else if(nav==='verif'){ loadVerif(); }
+  else if(nav==='trends'){ loadTrends(); }
   else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
   else if(nav==='settings'){ loadSettings(); }
   else { accView=nav; loadAccPanel(); }
@@ -461,6 +475,61 @@ async function loadVerif(){
 }
 window.verifApprove=async id=>{ await api('/api/admin/verifications/'+id+'/approve',{method:'POST'}); loadVerif(); loadBadges(); };
 window.verifReject=async id=>{ if(confirm('Отклонить верификацию?')){ await api('/api/admin/verifications/'+id+'/reject',{method:'POST'}); loadVerif(); loadBadges(); } };
+
+/* ---- динамика (график) ---- */
+let trData=null, trDays=7;
+const TR_META=[
+  {key:'authorClicks',name:'Клики по авторам из канала',color:'#C9A24B',on:true},
+  {key:'toChannel',   name:'Переходы в канал',          color:'#4db3ff',on:true},
+  {key:'newUsers',    name:'Новые пользователи',         color:'#5fbf7f',on:true},
+  {key:'newAds',      name:'Новые анкеты',               color:'#b98cff',on:true},
+  {key:'visits',      name:'Визиты на сайт',             color:'#9a8d78',on:false}
+];
+async function loadTrends(){
+  const box=$('#trChart'); box.innerHTML='<div class="empty">Загрузка…</div>';
+  try{ trData=await (await api('/api/admin/trends?days='+trDays)).json(); renderTrends(); }
+  catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
+}
+function renderTrends(){
+  if(!trData) return;
+  const s=trData.series;
+  $('#trLegend').innerHTML=TR_META.map((m,i)=>{
+    const sum=(s[m.key]||[]).reduce((a,b)=>a+b,0);
+    return `<button class="chip" data-i="${i}" style="display:flex;align-items:center;gap:7px;opacity:${m.on?1:.45}">
+      <span style="width:11px;height:11px;border-radius:3px;background:${m.color}"></span>
+      ${m.name} <b style="color:var(--muted)">${sum}</b></button>`;
+  }).join('');
+  $('#trLegend').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; TR_META[i].on=!TR_META[i].on; renderTrends(); });
+  $('#trChart').innerHTML=chartSVG(trData.labels, TR_META.filter(m=>m.on).map(m=>({...m,data:s[m.key]||[]})));
+}
+function niceMax(v){ if(v<=4)return 4; const p=Math.pow(10,Math.floor(Math.log10(v))); for(const f of [1,2,2.5,5,10]){ if(v<=f*p) return f*p; } return 10*p; }
+function chartSVG(labels, series){
+  const W=940,H=360,ml=44,mr=14,mt=14,mb=42, pw=W-ml-mr, ph=H-mt-mb, n=labels.length;
+  let maxv=0; series.forEach(s=>s.data.forEach(v=>{ if(v>maxv)maxv=v; }));
+  const ymax=niceMax(maxv);
+  const x=i=> n<=1? ml+pw/2 : ml+(i/(n-1))*pw;
+  const y=v=> mt+ph-(v/ymax)*ph;
+  let g='';
+  for(let k=0;k<=4;k++){ const yy=mt+ph-(k/4)*ph;
+    g+=`<line x1="${ml}" y1="${yy}" x2="${W-mr}" y2="${yy}" stroke="rgba(255,255,255,.06)"/>`;
+    g+=`<text x="${ml-8}" y="${yy+4}" text-anchor="end" font-size="11" fill="#8A7E6C">${Math.round(ymax*k/4)}</text>`;
+  }
+  const step=Math.max(1,Math.ceil(n/7)); let xl='';
+  for(let i=0;i<n;i+=step){ const d=labels[i].slice(5).split('-').reverse().join('.'); xl+=`<text x="${x(i)}" y="${H-14}" text-anchor="middle" font-size="11" fill="#8A7E6C">${d}</text>`; }
+  let lines='';
+  series.forEach(s=>{
+    const pts=s.data.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    lines+=`<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(n<=14) s.data.forEach((v,i)=>{ lines+=`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="${s.color}"/>`; });
+  });
+  if(!series.length) lines=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="#8A7E6C" font-size="13">Выберите метрику в легенде</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}${xl}${lines}</svg>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#trPeriod .chip'); if(!b)return;
+  $('#trPeriod').querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));
+  b.classList.add('on'); trDays=+b.dataset.d; loadTrends();
+});
 
 window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); };
 window.resetPw=async(id,login)=>{
