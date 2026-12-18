@@ -62,6 +62,24 @@ input:focus,select:focus{border-color:var(--gold-dim)}
       <input id="lPass" type="password" autocomplete="current-password" placeholder="пароль">
       <button class="btn" type="submit">Войти</button>
       <div class="err" id="lErr"></div>
+      <div style="text-align:center;margin-top:10px"><a href="#" id="forgotLink" style="color:var(--gold-dim);font-size:13.5px">Забыли пароль?</a></div>
+    </form>
+
+    <!-- СБРОС ПАРОЛЯ -->
+    <form id="formReset" class="hide" onsubmit="return false">
+      <div style="font-weight:700;font-size:16px;margin-bottom:4px">Сброс пароля</div>
+      <label>Логин или e-mail</label>
+      <input id="fLogin" autocomplete="username" placeholder="логин или почта">
+      <button class="btn" type="button" id="fSend">Получить код на почту</button>
+      <div id="fStep2" class="hide">
+        <label>Код из письма</label>
+        <input id="fCode" inputmode="numeric" placeholder="6 цифр из письма">
+        <label>Новый пароль <span style="color:#7A6E5D">(от 5 символов)</span></label>
+        <input id="fPass" type="password" autocomplete="new-password" placeholder="новый пароль">
+        <button class="btn" type="button" id="fReset">Сменить пароль</button>
+      </div>
+      <div class="err" id="fErr"></div>
+      <div class="back" style="margin-top:14px"><a href="#" id="fBack">← назад ко входу</a></div>
     </form>
 
     <!-- РЕГИСТРАЦИЯ -->
@@ -70,6 +88,8 @@ input:focus,select:focus{border-color:var(--gold-dim)}
       <input id="rLogin" autocomplete="username" placeholder="например sponsor_max">
       <label>Пароль <span style="color:#7A6E5D">(от 5 символов)</span></label>
       <input id="rPass" type="password" autocomplete="new-password" placeholder="придумайте пароль">
+      <label>E-mail <span style="color:#7A6E5D">(нужен для сброса пароля)</span></label>
+      <input id="rEmail" type="email" autocomplete="email" placeholder="you@mail.com">
       <label>Вы</label>
       <div class="gender" id="rGender">
         <button type="button" data-g="w">Девушка</button>
@@ -119,14 +139,53 @@ $('#formReg').addEventListener('submit', async e => {
   if (!g) { $('#rErr').textContent = 'Выберите: девушка или мужчина'; return; }
   const body = {
     login: $('#rLogin').value.trim(), password: $('#rPass').value, gender: g,
-    name: $('#rName').value.trim(), age: $('#rAge').value, city: $('#rCity').value.trim()
+    name: $('#rName').value.trim(), age: $('#rAge').value, city: $('#rCity').value.trim(),
+    email: $('#rEmail').value.trim()
   };
   const r = await fetch('/api/auth/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   if (r.ok) { location.href = '/cabinet.html'; return; }
   const d = await r.json().catch(() => ({}));
-  const map = { login:'Логин: латиница/цифры, 3–20 символов', password:'Пароль слишком короткий (мин. 5)', gender:'Выберите пол', exists:'Такой логин уже занят' };
+  const map = { login:'Логин: латиница/цифры, 3–20 символов', password:'Пароль слишком короткий (мин. 5)', gender:'Выберите пол', email:'Укажите корректный e-mail', email_taken:'Эта почта уже используется', exists:'Такой логин уже занят' };
   $('#rErr').textContent = map[d.error] || 'Не удалось зарегистрироваться';
 });
+
+// ── сброс пароля ──
+$('#forgotLink').onclick = e => {
+  e.preventDefault();
+  $('#formLogin').classList.add('hide'); $('#formReg').classList.add('hide');
+  document.querySelector('.tabs').classList.add('hide');
+  $('#formReset').classList.remove('hide');
+};
+$('#fBack').onclick = e => {
+  e.preventDefault();
+  $('#formReset').classList.add('hide');
+  document.querySelector('.tabs').classList.remove('hide');
+  $('#tabLogin').click();
+};
+$('#fSend').onclick = async () => {
+  $('#fErr').style.color=''; $('#fErr').textContent='';
+  const id = $('#fLogin').value.trim();
+  if (!id) { $('#fErr').textContent='Введите логин или почту'; return; }
+  $('#fSend').disabled = true;
+  await fetch('/api/auth/forgot', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:id }) });
+  $('#fSend').disabled = false;
+  $('#fStep2').classList.remove('hide');
+  $('#fErr').style.color='var(--muted)';
+  $('#fErr').textContent='Если к аккаунту привязана почта — код отправлен. Проверьте почту и папку «Спам».';
+};
+$('#fReset').onclick = async () => {
+  $('#fErr').style.color=''; $('#fErr').textContent='';
+  const body = { login:$('#fLogin').value.trim(), code:$('#fCode').value.trim(), password:$('#fPass').value };
+  const r = await fetch('/api/auth/reset', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  if (r.ok) {
+    $('#fErr').style.color='var(--ok)';
+    $('#fErr').textContent='Пароль изменён. Теперь войдите с новым паролем.';
+    setTimeout(() => $('#fBack').click(), 1500);
+    return;
+  }
+  const d = await r.json().catch(() => ({}));
+  $('#fErr').textContent = d.error==='password' ? 'Новый пароль слишком короткий (мин. 5)' : 'Неверный или просроченный код';
+};
 
 // если уже вошёл — сразу в кабинет
 fetch('/api/auth/me').then(r => r.json()).then(d => { if (d && d.user) location.href = '/cabinet.html'; }).catch(()=>{});
