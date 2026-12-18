@@ -93,6 +93,19 @@ async function init() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_status TEXT NOT NULL DEFAULT 'none'; -- none|pending|approved|rejected
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_photo  TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_at     TIMESTAMPTZ;
+    -- ── E-mail (для сброса пароля) ──
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+
+    -- ── Коды сброса пароля ──
+    CREATE TABLE IF NOT EXISTS pw_resets (
+      id         SERIAL PRIMARY KEY,
+      user_id    INT NOT NULL,
+      code       TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used       BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_pwresets_user ON pw_resets(user_id);
 
     -- ── Кто смотрел анкету ──
     CREATE TABLE IF NOT EXISTS profile_views (
