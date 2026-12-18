@@ -555,17 +555,40 @@ $('#bSend').onclick=async()=>{
   if(r.ok){ $('#bBody').value=''; $('#bOk').style.color='var(--ok)'; $('#bOk').textContent='Отправлено ✓'; loadFeed(); }
   else { const d=await r.json().catch(()=>({})); $('#bOk').style.color='var(--rej)'; $('#bOk').textContent=d.msg||(d.error==='empty'?'Слишком коротко':'Не удалось отправить'); }
 };
+const _dayKey=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+function _dayLabel(d){
+  const now=new Date();
+  const t=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const dd=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const diff=Math.round((t-dd)/86400000);
+  if(diff===0)return 'Сегодня';
+  if(diff===1)return 'Вчера';
+  if(diff===2)return 'Позавчера';
+  return dd.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+const _hhmm=d=>d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 async function loadFeed(){
   const list=await (await fetch('/api/broadcasts/feed')).json();
   const box=$('#bFeed');
   if(!list.length){ box.innerHTML='<div class="muted">Пока пусто.</div>'; return; }
-  box.innerHTML=list.map(b=>{
+  let html=''; let curKey=null, first=true;
+  for(const b of list){
+    const d=new Date(b.created_at); const k=_dayKey(d);
+    if(k!==curKey){ curKey=k;
+      html+=`<div style="font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:${first?'6px':'20px'} 0 10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)">${_dayLabel(d)}</div>`;
+      first=false;
+    }
     const own = ME && b.from_id===ME.id;
-    return `<div class="card" style="margin-bottom:10px">
-     <div style="color:var(--gold);font-weight:700;font-size:14px;margin-bottom:4px">${esc(b.from_name||b.from_login)}${own?' <span style="color:var(--muted);font-weight:400">· ваша рассылка</span>':''}</div>
+    html+=`<div class="card" style="margin-bottom:10px">
+     <div style="display:flex;align-items:center;gap:7px;margin-bottom:4px">
+       <span style="color:var(--gold);font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px">${esc(b.from_name||b.from_login)} ${vb(b.from_verified,15)}</span>
+       ${own?'<span style="color:var(--muted);font-weight:400;font-size:13px">· ваша рассылка</span>':''}
+       <span style="color:var(--muted);font-size:12px;margin-left:auto">${_hhmm(d)}</span>
+     </div>
      <div style="white-space:pre-wrap${own?'':';margin-bottom:12px'}">${esc(b.body)}</div>
      ${own?'':`<button class="btn mini" data-uid="${b.from_id}" data-nm="${esc(b.from_name||b.from_login)}">Написать</button>`}</div>`;
-  }).join('');
+  }
+  box.innerHTML=html;
 }
 $('#bFeed').addEventListener('click',e=>{const btn=e.target.closest('button[data-uid]');if(!btn)return;
   switchTab('chats'); openChat(+btn.dataset.uid, btn.dataset.nm);});
