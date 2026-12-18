@@ -66,6 +66,18 @@ app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nSitemap: ${BASE}/sitemap.xml\n`);
 });
 
+// Digital Asset Links — чтобы Android-приложение (TWA/.apk) открывало сайт на весь экран без адресной строки.
+// Заполни на Render переменные ANDROID_FINGERPRINT (SHA-256 из PWABuilder) и ANDROID_PACKAGE (имя пакета).
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  const fp = (process.env.ANDROID_FINGERPRINT || '').trim();
+  const pkg = (process.env.ANDROID_PACKAGE || 'com.sponsormp.twa').trim();
+  if (!fp) return res.json([]);
+  res.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: fp.split(',').map(s => s.trim()).filter(Boolean) }
+  }]);
+});
+
 app.get('/sitemap.xml', (req, res) => {
   const urls = [
     { loc: `${BASE}/`, freq: 'daily', pr: '1.0' },
@@ -146,8 +158,16 @@ async function postToTelegram(ad) {
   }
   if (!chat) return;
 
+  // верификация автора анкеты → отметка прямо в посте канала
+  let verified = false;
+  try {
+    const vr = await pool.query('SELECT u.verified FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=$1', [ad.id]);
+    verified = !!(vr.rows[0] && vr.rows[0].verified);
+  } catch (e) {}
+
   const gl = ad.gender === 'm' ? 'Мужчина' : 'Девушка';
-  let text = `${gl}, ${ad.age} · ${ad.city}\n\n${ad.description}`;
+  const vline = verified ? '✅ Верифицированный пользователь\n\n' : '';
+  let text = `${vline}${gl}, ${ad.age} · ${ad.city}\n\n${ad.description}`;
   if (ad.gender === 'm' && ad.budget) text += `\n\nМП за встречу: ${ad.budget}`;
   const link = `${BASE}/go/${ad.id}`;
   const kb = { inline_keyboard: [[{ text: '✍️ Написать автору', url: link }]] };
@@ -194,9 +214,11 @@ app.get('/api/captcha', async (req, res) => {
 /* ---------- public: список одобренных ---------- */
 app.get('/api/ads', async (req, res) => {
   const q = await pool.query(
-    "SELECT id, gender, name, age, city, description, telegram, clicks, " +
-    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, is_demo, created_at " +
-    "FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 300"
+    "SELECT a.id, a.gender, a.name, a.age, a.city, a.description, a.telegram, a.clicks, " +
+    "COALESCE(jsonb_array_length(a.photos),0) AS nphotos, a.budget, a.is_demo, a.created_at, " +
+    "COALESCE(u.verified,false) AS verified " +
+    "FROM ads a LEFT JOIN users u ON u.id = a.user_id " +
+    "WHERE a.status = 'approved' ORDER BY a.created_at DESC LIMIT 300"
   );
   res.json(q.rows);
 });
@@ -445,7 +467,7 @@ function verifyPassword(pw, stored) {
 }
 function pubUser(u) {
   if (!u) return null;
-  return { id: u.id, login: u.login, gender: u.gender, name: u.name, age: u.age, city: u.city, about: u.about, photo: u.photo, created_at: u.created_at };
+  return { id: u.id, login: u.login, gender: u.gender, name: u.name, age: u.age, city: u.city, about: u.about, photo: u.photo, created_at: u.created_at, verified: !!u.verified, verifStatus: u.verif_status || 'none' };
 }
 function isOnline(last) { return last ? (Date.now() - new Date(last).getTime() < 5 * 60000) : false; }
 
@@ -568,17 +590,17 @@ app.get('/api/users', async (req, res) => {
   if (g)    { params.push(g);    where += ` AND gender=$${params.length}`; }
   if (city) { params.push(city); where += ` AND city=$${params.length}`; }
   const q = await pool.query(
-    `SELECT id, login, gender, name, age, city, photo, last_seen FROM users WHERE ${where} ORDER BY last_seen DESC NULLS LAST LIMIT 100`, params);
-  res.json(q.rows.map(r => ({ id: r.id, login: r.login, gender: r.gender, name: r.name, age: r.age, city: r.city, photo: r.photo, online: isOnline(r.last_seen) })));
+    `SELECT id, login, gender, name, age, city, photo, last_seen, verified FROM users WHERE ${where} ORDER BY last_seen DESC NULLS LAST LIMIT 100`, params);
+  res.json(q.rows.map(r => ({ id: r.id, login: r.login, gender: r.gender, name: r.name, age: r.age, city: r.city, photo: r.photo, online: isOnline(r.last_seen), verified: !!r.verified })));
 });
 
 /* ---------- профиль пользователя + «кто смотрел» ---------- */
 app.get('/api/users/:id', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
-  const q = await pool.query("SELECT id, login, gender, name, age, city, about, photo, last_seen FROM users WHERE id=$1 AND banned=false", [id]);
+  const q = await pool.query("SELECT id, login, gender, name, age, city, about, photo, last_seen, verified FROM users WHERE id=$1 AND banned=false", [id]);
   const o = q.rows[0]; if (!o) return res.status(404).json({ error: 'not_found' });
-  res.json({ id: o.id, login: o.login, gender: o.gender, name: o.name, age: o.age, city: o.city, about: o.about, photo: o.photo, online: isOnline(o.last_seen), me: o.id === u.id });
+  res.json({ id: o.id, login: o.login, gender: o.gender, name: o.name, age: o.age, city: o.city, about: o.about, photo: o.photo, online: isOnline(o.last_seen), verified: !!o.verified, me: o.id === u.id });
 });
 
 app.post('/api/users/:id/view', async (req, res) => {
@@ -606,12 +628,12 @@ app.get('/api/me/viewers/count', async (req, res) => {
 app.get('/api/me/viewers', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query(
-    "SELECT v.times, v.last_at, u.id, u.login, u.name, u.gender, u.age, u.city, u.photo, u.last_seen " +
+    "SELECT v.times, v.last_at, u.id, u.login, u.name, u.gender, u.age, u.city, u.photo, u.last_seen, u.verified " +
     "FROM profile_views v JOIN users u ON u.id=v.viewer_id WHERE v.target_id=$1 ORDER BY v.last_at DESC LIMIT 200",
     [u.id]);
   const seen = u.views_seen_at ? new Date(u.views_seen_at).getTime() : 0;
   res.json(q.rows.map(r => ({
-    id: r.id, login: r.login, name: r.name, gender: r.gender, age: r.age, city: r.city, photo: r.photo,
+    id: r.id, login: r.login, name: r.name, gender: r.gender, age: r.age, city: r.city, photo: r.photo, verified: !!r.verified,
     online: isOnline(r.last_seen), times: r.times, last_at: r.last_at,
     isNew: new Date(r.last_at).getTime() > seen
   })));
@@ -621,6 +643,26 @@ app.post('/api/me/viewers/seen', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   await pool.query("UPDATE users SET views_seen_at=now() WHERE id=$1", [u.id]);
   res.json({ ok: true });
+});
+
+/* ---------- верификация профиля (жест три пальца) ---------- */
+app.get('/api/me/verify', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  res.json({ verified: !!u.verified, status: u.verif_status || 'none', at: u.verif_at || null });
+});
+
+app.post('/api/me/verify', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  if (u.verified) return res.status(400).json({ error: 'already_verified' });
+  const { photo } = req.body || {};
+  if (typeof photo !== 'string' || !photo.startsWith('data:image/') || photo.length > 3600000) {
+    return res.status(400).json({ error: 'photo' });
+  }
+  await pool.query(
+    "UPDATE users SET verif_photo=$1, verif_status='pending', verif_at=now() WHERE id=$2",
+    [photo, u.id]);
+  logEvent(u.id, 'verify_submit', '', req);
+  res.json({ ok: true, status: 'pending' });
 });
 
 /* ---------- чаты ---------- */
@@ -719,25 +761,28 @@ app.post('/api/track', async (req, res) => {
 
 /* ---------- админ: аналитика ---------- */
 app.get('/api/admin/overview', adminOnly, async (req, res) => {
-  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged] = await Promise.all([
+  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged, pendVerif, verifTotal] = await Promise.all([
     pool.query("SELECT count(*)::int n FROM users"),
     pool.query("SELECT count(*)::int n FROM users WHERE last_seen > now() - interval '5 minutes'"),
     pool.query("SELECT count(*)::int n FROM users WHERE created_at >= date_trunc('day', now())"),
     pool.query("SELECT count(*)::int n FROM sessions WHERE created_at >= date_trunc('day', now())"),
     pool.query("SELECT count(*)::int n FROM messages WHERE created_at >= date_trunc('day', now())"),
     pool.query("SELECT count(*)::int n FROM broadcasts WHERE created_at >= date_trunc('day', now())"),
-    pool.query("SELECT count(*)::int n FROM messages WHERE flagged=true")
+    pool.query("SELECT count(*)::int n FROM messages WHERE flagged=true"),
+    pool.query("SELECT count(*)::int n FROM users WHERE verif_status='pending'"),
+    pool.query("SELECT count(*)::int n FROM users WHERE verified=true")
   ]);
   res.json({
     users: usr.rows[0].n, online: online.rows[0].n, newToday: newToday.rows[0].n,
     sessionsToday: sessToday.rows[0].n, messagesToday: msgToday.rows[0].n,
-    broadcastsToday: bcToday.rows[0].n, flaggedMessages: flagged.rows[0].n
+    broadcastsToday: bcToday.rows[0].n, flaggedMessages: flagged.rows[0].n,
+    pendingVerif: pendVerif.rows[0].n, verifiedTotal: verifTotal.rows[0].n
   });
 });
 
 app.get('/api/admin/users', adminOnly, async (req, res) => {
   const q = await pool.query(
-    "SELECT u.id, u.login, u.name, u.gender, u.age, u.city, u.banned, u.created_at, u.last_seen, " +
+    "SELECT u.id, u.login, u.name, u.gender, u.age, u.city, u.banned, u.verified, u.verif_status, u.created_at, u.last_seen, " +
     "(SELECT count(*) FROM ads a WHERE a.user_id=u.id)::int AS ads, " +
     "(SELECT count(*) FROM messages m WHERE m.from_id=u.id)::int AS msgs, " +
     "(SELECT count(*) FROM broadcasts b WHERE b.user_id=u.id)::int AS bcasts " +
@@ -750,6 +795,26 @@ app.post('/api/admin/users/:id/ban', adminOnly, async (req, res) => {
   await pool.query("UPDATE users SET banned=$1 WHERE id=$2", [ban, req.params.id]);
   if (ban) await pool.query("UPDATE sessions SET ended_at=now() WHERE user_id=$1 AND ended_at IS NULL", [req.params.id]);
   res.json({ ok: true, banned: ban });
+});
+
+/* ---------- админ: модерация верификаций ---------- */
+app.get('/api/admin/verifications', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT id, login, name, gender, age, city, photo, verif_photo, verif_status, verif_at " +
+    "FROM users WHERE verif_status='pending' ORDER BY verif_at ASC LIMIT 200");
+  res.json(q.rows);
+});
+
+app.post('/api/admin/verifications/:id/approve', adminOnly, async (req, res) => {
+  await pool.query(
+    "UPDATE users SET verified=true, verif_status='approved', verif_photo=NULL WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/verifications/:id/reject', adminOnly, async (req, res) => {
+  await pool.query(
+    "UPDATE users SET verified=false, verif_status='rejected', verif_photo=NULL WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/sessions', adminOnly, async (req, res) => {
