@@ -88,6 +88,11 @@ async function init() {
       views_seen_at TIMESTAMPTZ
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS views_seen_at TIMESTAMPTZ;
+    -- ── Верификация профиля ──
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verified     BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_status TEXT NOT NULL DEFAULT 'none'; -- none|pending|approved|rejected
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_photo  TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_at     TIMESTAMPTZ;
 
     -- ── Кто смотрел анкету ──
     CREATE TABLE IF NOT EXISTS profile_views (
