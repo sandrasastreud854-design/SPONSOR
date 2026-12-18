@@ -409,10 +409,10 @@ async function loadAccPanel(){
       const list=await (await api('/api/admin/users')).json();
       box.innerHTML = !list.length ? '<div class="empty">Нет пользователей</div>' :
         '<div class="grid">'+list.map(u=>`<div class="row">${avatar(u.gender,u.name||u.login)}
-          <div class="main"><div class="nm">${online(u.online)}${esc(u.name||u.login)} <span style="color:var(--muted);font-weight:400">@${esc(u.login)}</span>${u.banned?' <span class="tag" style="background:rgba(180,72,60,.15);color:var(--rej)">бан</span>':''}</div>
-          <div class="meta">${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''} · рег: ${dt(u.created_at)} · заход: ${dt(u.last_seen)}</div>
+          <div class="main"><div class="nm">${online(u.online)}${esc(u.name||u.login)} <span style="color:var(--muted);font-weight:400">@${esc(u.login)}</span>${u.verified?' <span class="tag" style="background:rgba(29,155,240,.15);color:#4db3ff">✓ вериф.</span>':''}${u.banned?' <span class="tag" style="background:rgba(180,72,60,.15);color:var(--rej)">бан</span>':''}</div>
+          <div class="meta">${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''}${u.email?' · '+esc(u.email):''} · рег: ${dt(u.created_at)} · заход: ${dt(u.last_seen)}</div>
           <div class="meta">анкет: ${u.ads} · сообщений: ${u.msgs} · рассылок: ${u.bcasts}</div></div>
-          <div class="acts"><button class="btn ${u.banned?'btn-ok':'btn-rej'}" onclick="banUser(${u.id},${u.banned?'false':'true'})">${u.banned?'Разбанить':'Бан'}</button></div></div>`).join('')+'</div>';
+          <div class="acts"><button class="btn" onclick="resetPw(${u.id},'${esc(u.login)}')">Сбросить пароль</button><button class="btn ${u.banned?'btn-ok':'btn-rej'}" onclick="banUser(${u.id},${u.banned?'false':'true'})">${u.banned?'Разбанить':'Бан'}</button></div></div>`).join('')+'</div>';
     } else if(accView==='chats'){
       const list=await (await api('/api/admin/messages'+(chatsFlagged?'?flagged=1':''))).json();
       box.innerHTML=`<div style="margin-bottom:14px"><label style="color:var(--muted);font-size:14px;cursor:pointer"><input type="checkbox" id="flagChk" ${chatsFlagged?'checked':''} style="width:auto;margin-right:7px;vertical-align:middle">показывать только с матом</label></div>`+
@@ -463,6 +463,13 @@ window.verifApprove=async id=>{ await api('/api/admin/verifications/'+id+'/appro
 window.verifReject=async id=>{ if(confirm('Отклонить верификацию?')){ await api('/api/admin/verifications/'+id+'/reject',{method:'POST'}); loadVerif(); loadBadges(); } };
 
 window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); };
+window.resetPw=async(id,login)=>{
+  const pw=prompt('Новый пароль для @'+login+' (минимум 5 символов):');
+  if(pw===null) return;
+  if(pw.length<5){ alert('Пароль слишком короткий (мин. 5).'); return; }
+  const r=await api('/api/admin/users/'+id+'/reset-password',{method:'POST',body:JSON.stringify({password:pw})});
+  alert(r.ok?('Пароль для @'+login+' изменён.'):'Ошибка сброса пароля');
+};
 window.delMsg=async id=>{ if(confirm('Удалить сообщение?')){ await api('/api/admin/messages/'+id,{method:'DELETE'}); loadAccPanel(); loadBadges(); } };
 
 if(KEY) tryEnter(KEY);
