@@ -8,9 +8,18 @@ let __deferred = null;
 const __standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); __deferred = e; });
-window.addEventListener('appinstalled', () => { const b = document.getElementById('installBtn'); if (b) b.style.display = 'none'; });
+window.addEventListener('appinstalled', () => {
+  const b = document.getElementById('installBtn'); if (b) b.style.display = 'none';
+  try { localStorage.setItem('smp_install_dismissed', '1'); } catch (e) {}
+});
 
 function __isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+
+// Единая точка установки: нативный промпт (Android) или инструкция (iOS/прочее)
+async function __doInstall() {
+  if (__deferred) { __deferred.prompt(); await __deferred.userChoice; __deferred = null; return; }
+  __installHelp();
+}
 
 function __installHelp() {
   if (document.getElementById('installHelp')) return;
@@ -20,7 +29,7 @@ function __installHelp() {
     : ['Откройте меню браузера <b>&#8942;</b> (три точки сверху).', 'Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.', 'Подтвердите — иконка появится на рабочем столе.'];
   const ov = document.createElement('div');
   ov.id = 'installHelp';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px';
   ov.innerHTML = '<div style="background:#211A14;border:1px solid #352B20;border-radius:18px;max-width:380px;width:100%;padding:22px 22px 20px;color:#EDE6DB;font-family:system-ui,Arial,sans-serif">'
     + '<div style="font-size:19px;font-weight:700;margin-bottom:4px">Установить приложение</div>'
     + '<div style="color:#AEA08C;font-size:14px;margin-bottom:16px">SponsorMP на ' + (ios ? 'iPhone' : 'Android') + ' — как обычное приложение, без магазина.</div>'
@@ -33,12 +42,38 @@ function __installHelp() {
   document.getElementById('installHelpClose').onclick = close;
 }
 
+// Окошко при первом заходе: «установи приложение или продолжай в браузере»
+function __installBanner() {
+  if (__standalone) return;
+  try { if (localStorage.getItem('smp_install_dismissed') === '1') return; } catch (e) {}
+  if (document.getElementById('installBanner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'installBanner';
+  bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;padding:12px;display:flex;justify-content:center;transform:translateY(130%);transition:transform .35s ease;pointer-events:none';
+  bar.innerHTML = '<div style="pointer-events:auto;background:#211A14;border:1px solid #352B20;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.55);max-width:460px;width:100%;padding:14px 15px;display:flex;align-items:center;gap:13px;color:#EDE6DB;font-family:system-ui,Arial,sans-serif">'
+    + '<img src="/icon-192.png" alt="" style="width:48px;height:48px;border-radius:12px;flex:none">'
+    + '<div style="flex:1;min-width:0">'
+    + '<div style="font-weight:700;font-size:15px">Установить приложение</div>'
+    + '<div style="color:#AEA08C;font-size:13px;line-height:1.35">SponsorMP на телефон — быстрый доступ с рабочего стола. Или продолжайте в браузере.</div>'
+    + '</div>'
+    + '<div style="display:flex;flex-direction:column;gap:6px;flex:none">'
+    + '<button id="ibInstall" style="padding:9px 14px;border:none;border-radius:10px;background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap">Установить</button>'
+    + '<button id="ibLater" style="padding:7px 14px;border:1px solid #352B20;border-radius:10px;background:transparent;color:#AEA08C;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap">Позже</button>'
+    + '</div></div>';
+  document.body.appendChild(bar);
+  setTimeout(() => { bar.style.transform = 'translateY(0)'; }, 60);
+  const hide = () => { bar.style.transform = 'translateY(130%)'; try { localStorage.setItem('smp_install_dismissed', '1'); } catch (e) {} setTimeout(() => bar.remove(), 420); };
+  document.getElementById('ibLater').onclick = hide;
+  document.getElementById('ibInstall').onclick = async () => { await __doInstall(); hide(); };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const b = document.getElementById('installBtn');
-  if (!b) return;
-  if (__standalone) { b.style.display = 'none'; return; }   // уже установлено
-  b.addEventListener('click', async () => {
-    if (__deferred) { __deferred.prompt(); await __deferred.userChoice; __deferred = null; return; }
-    __installHelp();   // iOS или когда браузер не даёт авто-установку
-  });
+  if (b) {
+    if (__standalone) b.style.display = 'none';
+    else b.addEventListener('click', __doInstall);
+  }
+  const d = document.getElementById('drawerInstall');
+  if (d) d.addEventListener('click', __doInstall);
+  if (!__standalone) setTimeout(__installBanner, 1400);  // окошко при первом заходе
 });
