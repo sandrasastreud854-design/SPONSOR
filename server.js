@@ -743,7 +743,7 @@ app.post('/api/broadcasts', async (req, res) => {
 app.get('/api/broadcasts/feed', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query(
-    "SELECT b.id, b.body, b.audience, b.created_at, u.login AS from_login, u.name AS from_name, u.id AS from_id " +
+    "SELECT b.id, b.body, b.audience, b.created_at, u.login AS from_login, u.name AS from_name, u.id AS from_id, u.verified AS from_verified " +
     "FROM broadcasts b JOIN users u ON u.id=b.user_id " +
     "ORDER BY b.id DESC LIMIT 100");
   res.json(q.rows);
