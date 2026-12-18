@@ -114,6 +114,7 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
     <nav class="nav">
       <a data-nav="overview" class="active"><span class="ic">📊</span>Обзор</a>
       <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
+      <a data-nav="verif"><span class="ic">✅</span>Верификация<span class="pill" id="pillVerif">0</span></a>
       <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
       <a data-nav="users"><span class="ic">👥</span>Пользователи</a>
       <a data-nav="chats"><span class="ic">💬</span>Чаты<span class="pill" id="pillFlag">0</span></a>
@@ -145,6 +146,12 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
           <button class="chip" data-s="rejected">Отклонённые</button>
         </div>
         <div class="grid" id="queue"></div>
+      </div>
+
+      <!-- ВЕРИФИКАЦИЯ -->
+      <div class="panel" id="panel-verif">
+        <div class="sub">Заявки на верификацию (жест три пальца)</div>
+        <div id="verifBox"><div class="empty">Загрузка…</div></div>
       </div>
 
       <!-- КЛИКИ -->
@@ -228,8 +235,8 @@ function fmtEta(sec){
 }
 
 /* ── навигация ── */
-const TITLES={overview:'Обзор',moderation:'Модерация анкет',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
-const PANEL={overview:'overview',moderation:'moderation',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',verif:'verif',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
 function show(nav){
   currentNav=nav;
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
@@ -243,6 +250,7 @@ function reload(){
   const nav=currentNav;
   if(nav==='overview'){ loadStats(); loadAccStats(); }
   else if(nav==='moderation'){ loadQueue(); loadStats(); }
+  else if(nav==='verif'){ loadVerif(); }
   else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
   else if(nav==='settings'){ loadSettings(); }
   else { accView=nav; loadAccPanel(); }
@@ -258,6 +266,7 @@ async function loadBadges(){
     const d=await (await api('/api/admin/overview')).json();
     const pm=$('#pillMod'); pm.textContent=d.pending||0; pm.classList.toggle('on',(d.pending||0)>0);
     const pf=$('#pillFlag'); pf.textContent=d.flaggedMessages||0; pf.classList.toggle('on',(d.flaggedMessages||0)>0);
+    const pv=$('#pillVerif'); if(pv){ pv.textContent=d.pendingVerif||0; pv.classList.toggle('on',(d.pendingVerif||0)>0); }
   }catch(e){}
 }
 
@@ -431,6 +440,28 @@ async function loadAccPanel(){
     }
   }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
 }
+/* ---- верификация ---- */
+async function loadVerif(){
+  const box=$('#verifBox'); if(!box)return; box.innerHTML='<div class="empty">Загрузка…</div>';
+  try{
+    const list=await (await api('/api/admin/verifications')).json();
+    box.innerHTML=!list.length?'<div class="empty">Нет заявок на верификацию</div>':
+      '<div class="grid">'+list.map(u=>`<div class="row">
+        <div class="main">
+          <div class="nm">${esc(u.name||u.login)} <span style="color:var(--muted);font-weight:400">@${esc(u.login)}</span></div>
+          <div class="meta">${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''} · заявка: ${dt(u.verif_at)}</div>
+          <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap">
+            ${u.verif_photo?`<div><div class="meta" style="margin-bottom:4px">Фото с жестом</div><img src="${esc(u.verif_photo)}" style="max-width:220px;max-height:280px;border-radius:10px;display:block"></div>`:'<div class="meta">фото не приложено</div>'}
+            ${u.photo?`<div><div class="meta" style="margin-bottom:4px">Фото анкеты</div><img src="${esc(u.photo)}" style="max-width:120px;max-height:150px;border-radius:10px;display:block"></div>`:''}
+          </div>
+        </div>
+        <div class="acts"><button class="btn btn-ok" onclick="verifApprove(${u.id})">Подтвердить</button><button class="btn btn-rej" onclick="verifReject(${u.id})">Отклонить</button></div>
+      </div>`).join('')+'</div>';
+  }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
+}
+window.verifApprove=async id=>{ await api('/api/admin/verifications/'+id+'/approve',{method:'POST'}); loadVerif(); loadBadges(); };
+window.verifReject=async id=>{ if(confirm('Отклонить верификацию?')){ await api('/api/admin/verifications/'+id+'/reject',{method:'POST'}); loadVerif(); loadBadges(); } };
+
 window.banUser=async(id,ban)=>{ await api('/api/admin/users/'+id+'/ban',{method:'POST',body:JSON.stringify({ban})}); loadAccPanel(); };
 window.delMsg=async id=>{ if(confirm('Удалить сообщение?')){ await api('/api/admin/messages/'+id,{method:'DELETE'}); loadAccPanel(); loadBadges(); } };
 
