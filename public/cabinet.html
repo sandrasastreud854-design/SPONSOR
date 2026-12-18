@@ -527,13 +527,28 @@ async function pollMsgs(scroll){
         d.style.padding='4px';
         const img=document.createElement('img'); img.src=m.photo; img.loading='lazy';
         img.style.cssText='max-width:220px;max-height:260px;border-radius:9px;display:block;cursor:pointer';
-        img.onclick=()=>window.open(m.photo,'_blank'); d.appendChild(img);
+        img.onclick=()=>openLightbox(m.photo); d.appendChild(img);
         if(m.body){ const t=document.createElement('div'); t.textContent=m.body; t.style.cssText='padding:4px 6px 2px'; d.appendChild(t); }
       } else d.textContent=m.body;
       box.appendChild(d); added++;
     });
     if(added&&(scroll||box.scrollHeight-box.scrollTop-box.clientHeight<160)) box.scrollTop=box.scrollHeight;
   } finally { pollBusy=false; }
+}
+// просмотр фото прямо в чате (без новой вкладки)
+function openLightbox(src){
+  let ov=document.getElementById('lightbox');
+  if(!ov){
+    ov=document.createElement('div'); ov.id='lightbox';
+    ov.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(5,4,3,.92);display:none;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML='<button id="lbClose" aria-label="Закрыть" style="position:absolute;top:14px;right:16px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:27px;line-height:1;cursor:pointer">&times;</button><img id="lbImg" style="max-width:100%;max-height:100%;border-radius:10px;object-fit:contain;box-shadow:0 10px 50px rgba(0,0,0,.6)">';
+    document.body.appendChild(ov);
+    const close=()=>{ ov.style.display='none'; };
+    ov.addEventListener('click',e=>{ if(e.target===ov||e.target.id==='lbClose') close(); });
+    document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&ov.style.display==='flex') close(); });
+  }
+  document.getElementById('lbImg').src=src;
+  ov.style.display='flex';
 }
 async function sendMsg(){
   const inp=$('#chatInput'); const v=inp.value.trim(); if(!v||!chatUid)return;
