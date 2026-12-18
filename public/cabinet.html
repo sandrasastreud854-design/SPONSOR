@@ -158,6 +158,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
       </div>
       <label>О себе</label>
       <textarea id="pAbout" placeholder="пара слов о себе и что ищете"></textarea>
+      <label>E-mail <span style="color:var(--muted);font-weight:400">(для сброса пароля)</span></label>
+      <input id="pEmail" type="email" placeholder="you@mail.com">
       <div style="margin-top:16px;display:flex;align-items:center;gap:14px">
         <button class="btn" id="pSave">Сохранить</button>
         <button class="btn ghost" id="pCancel" type="button">Отмена</button>
@@ -283,7 +285,7 @@ function renderProfileView(){
 }
 function showEdit(){
   $('#pName').value=ME.name||''; $('#pAge').value=ME.age||''; $('#pCity').value=ME.city||'';
-  $('#pAbout').value=ME.about||''; setGender(ME.gender); setAvatar(ME.photo); newPhoto=undefined;
+  $('#pAbout').value=ME.about||''; $('#pEmail').value=ME.email||''; setGender(ME.gender); setAvatar(ME.photo); newPhoto=undefined;
   $('#pOk').textContent='';
   $('#profView').style.display='none'; $('#profEdit').style.display='block';
 }
@@ -310,12 +312,12 @@ $('#pPhotoDel').onclick=()=>{ newPhoto=''; setAvatar(''); };
 
 $('#pSave').onclick=async()=>{
   $('#pSave').disabled=true; $('#pOk').textContent='';
-  const body={name:$('#pName').value,age:$('#pAge').value,city:$('#pCity').value,about:$('#pAbout').value,gender};
+  const body={name:$('#pName').value,age:$('#pAge').value,city:$('#pCity').value,about:$('#pAbout').value,gender,email:$('#pEmail').value.trim()};
   if(newPhoto!==undefined) body.photo=newPhoto;
   const r=await fetch('/api/me',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   $('#pSave').disabled=false;
   if(r.ok){ const d=await r.json(); ME=d.user; newPhoto=undefined; renderProfileView(); }
-  else $('#pOk').textContent='Ошибка сохранения';
+  else { const d=await r.json().catch(()=>({})); $('#pOk').style.color='var(--rej)'; $('#pOk').textContent = d.error==='email_taken'?'Эта почта уже используется':(d.error==='email'?'Некорректный e-mail':'Ошибка сохранения'); }
 };
 $('#pCancel').onclick=renderProfileView;
 
