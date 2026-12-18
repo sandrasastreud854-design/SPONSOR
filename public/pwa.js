@@ -75,5 +75,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const d = document.getElementById('drawerInstall');
   if (d) d.addEventListener('click', __doInstall);
-  if (!__standalone) setTimeout(__installBanner, 1400);  // окошко при первом заходе
+
+  if (__standalone) return;
+
+  let popupDismissed = false, stripDismissed = false;
+  try { popupDismissed = localStorage.getItem('smp_install_dismissed') === '1'; } catch (e) {}
+  try { stripDismissed = localStorage.getItem('smp_strip_dismissed') === '1'; } catch (e) {}
+
+  // Постоянная подпись-полоса «это приложение» (на телефоне), когда окошко-приветствие уже закрыто
+  const strip = document.getElementById('appStrip');
+  if (strip && popupDismissed && !stripDismissed) {
+    strip.classList.add('show');
+    const si = document.getElementById('stripInstall');
+    const sx = document.getElementById('stripClose');
+    if (si) si.onclick = __doInstall;
+    if (sx) sx.onclick = () => { strip.classList.remove('show'); try { localStorage.setItem('smp_strip_dismissed', '1'); } catch (e) {} };
+  }
+
+  // Окошко при первом заходе
+  if (!popupDismissed) setTimeout(__installBanner, 1400);
 });
