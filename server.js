@@ -465,9 +465,26 @@ function verifyPassword(pw, stored) {
   const h = crypto.scryptSync(String(pw), salt, 64).toString('hex');
   try { return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(hash, 'hex')); } catch (e) { return false; }
 }
+
+// ── Отправка писем через Resend ──
+const RESEND_KEY = process.env.RESEND_API_KEY || '';
+const MAIL_FROM  = process.env.MAIL_FROM || 'SponsorMP <onboarding@resend.dev>';
+const EMAIL_RE   = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function sendEmail(to, subject, html) {
+  if (!RESEND_KEY) { console.log('[mail] RESEND_API_KEY не задан — письмо не отправлено:', to, '|', subject); return false; }
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html })
+    });
+    if (!r.ok) { console.log('[mail] Resend error', r.status, await r.text().catch(() => '')); return false; }
+    return true;
+  } catch (e) { console.log('[mail] exception', e.message); return false; }
+}
 function pubUser(u) {
   if (!u) return null;
-  return { id: u.id, login: u.login, gender: u.gender, name: u.name, age: u.age, city: u.city, about: u.about, photo: u.photo, created_at: u.created_at, verified: !!u.verified, verifStatus: u.verif_status || 'none' };
+  return { id: u.id, login: u.login, gender: u.gender, name: u.name, age: u.age, city: u.city, about: u.about, photo: u.photo, created_at: u.created_at, verified: !!u.verified, verifStatus: u.verif_status || 'none', email: u.email || '' };
 }
 function isOnline(last) { return last ? (Date.now() - new Date(last).getTime() < 5 * 60000) : false; }
 
@@ -500,17 +517,21 @@ async function logEvent(userId, kind, target, req) {
 
 /* ---------- auth ---------- */
 app.post('/api/auth/register', async (req, res) => {
-  const { login, password, gender, name, age, city } = req.body || {};
+  const { login, password, gender, name, age, city, email } = req.body || {};
   const lg = String(login || '').trim();
+  const em = String(email || '').trim().toLowerCase();
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(lg)) return res.status(400).json({ error: 'login' });
   if (String(password || '').length < 5) return res.status(400).json({ error: 'password' });
   if (!['m', 'w'].includes(gender))      return res.status(400).json({ error: 'gender' });
+  if (!EMAIL_RE.test(em) || em.length > 120) return res.status(400).json({ error: 'email' });
   const a = parseInt(age, 10);
   const ex = await pool.query("SELECT 1 FROM users WHERE lower(login)=lower($1)", [lg]);
   if (ex.rows.length) return res.status(409).json({ error: 'exists' });
+  const exE = await pool.query("SELECT 1 FROM users WHERE lower(email)=$1", [em]);
+  if (exE.rows.length) return res.status(409).json({ error: 'email_taken' });
   const ins = await pool.query(
-    "INSERT INTO users(login, pass_hash, gender, name, age, city) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
-    [lg, hashPassword(password), gender, String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60)]);
+    "INSERT INTO users(login, pass_hash, gender, name, age, city, email) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+    [lg, hashPassword(password), gender, String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60), em]);
   const u = ins.rows[0];
   const token = crypto.randomBytes(24).toString('hex');
   await pool.query("INSERT INTO sessions(token, user_id, ua, ip) VALUES ($1,$2,$3,$4)",
@@ -534,6 +555,47 @@ app.post('/api/auth/login', async (req, res) => {
   res.json({ ok: true, user: pubUser(u) });
 });
 
+// запрос кода сброса на почту
+app.post('/api/auth/forgot', async (req, res) => {
+  const idf = String((req.body && req.body.login) || '').trim();
+  if (!idf) return res.json({ ok: true });
+  const q = await pool.query("SELECT id, email FROM users WHERE lower(login)=lower($1) OR lower(email)=lower($1)", [idf]);
+  const u = q.rows[0];
+  if (u && u.email) {
+    const recent = await pool.query("SELECT 1 FROM pw_resets WHERE user_id=$1 AND created_at > now() - interval '1 minute' LIMIT 1", [u.id]);
+    if (!recent.rows.length) {
+      const code = '' + Math.floor(100000 + Math.random() * 900000);
+      await pool.query("INSERT INTO pw_resets(user_id, code, expires_at) VALUES ($1,$2, now() + interval '15 minutes')", [u.id, code]);
+      if (!RESEND_KEY) console.log('[dev] код сброса для', u.email, '=', code);
+      await sendEmail(u.email, 'Код для сброса пароля — SponsorMP',
+        `<div style="font-family:system-ui,Arial,sans-serif;font-size:15px;color:#222;max-width:420px">
+          <p>Вы запросили сброс пароля на <b>SponsorMP</b>.</p>
+          <p>Ваш код:</p>
+          <p style="font-size:30px;font-weight:800;letter-spacing:4px;color:#9A7E3C;margin:6px 0">${code}</p>
+          <p style="color:#666">Код действует 15 минут. Если это были не вы — просто игнорируйте письмо.</p>
+        </div>`);
+    }
+  }
+  res.json({ ok: true }); // не раскрываем, существует ли аккаунт
+});
+
+// установка нового пароля по коду
+app.post('/api/auth/reset', async (req, res) => {
+  const idf = String((req.body && req.body.login) || '').trim();
+  const code = String((req.body && req.body.code) || '').trim();
+  const password = String((req.body && req.body.password) || '');
+  if (password.length < 5) return res.status(400).json({ error: 'password' });
+  const q = await pool.query("SELECT id FROM users WHERE lower(login)=lower($1) OR lower(email)=lower($1)", [idf]);
+  const u = q.rows[0];
+  if (!u) return res.status(400).json({ error: 'code' });
+  const pr = await pool.query("SELECT id FROM pw_resets WHERE user_id=$1 AND code=$2 AND used=false AND expires_at>now() ORDER BY id DESC LIMIT 1", [u.id, code]);
+  if (!pr.rows.length) return res.status(400).json({ error: 'code' });
+  await pool.query("UPDATE pw_resets SET used=true WHERE id=$1", [pr.rows[0].id]);
+  await pool.query("UPDATE users SET pass_hash=$1 WHERE id=$2", [hashPassword(password), u.id]);
+  logEvent(u.id, 'pw_reset', '', req);
+  res.json({ ok: true });
+});
+
 app.post('/api/auth/logout', async (req, res) => {
   const sid = parseCookies(req)[SESS_COOKIE];
   if (sid) {
@@ -553,11 +615,21 @@ app.get('/api/auth/me', async (req, res) => {
 /* ---------- профиль / кабинет ---------- */
 app.put('/api/me', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
-  const { name, age, city, about, gender, photo } = req.body || {};
+  const { name, age, city, about, gender, photo, email } = req.body || {};
   const a = parseInt(age, 10);
   let ph = u.photo;
   if (typeof photo === 'string' && photo.startsWith('data:image/') && photo.length < 1500000) ph = photo;
   else if (photo === '') ph = '';
+  // email (необязательно менять): валидация + уникальность
+  if (email !== undefined) {
+    const em = String(email || '').trim().toLowerCase();
+    if (em) {
+      if (!EMAIL_RE.test(em) || em.length > 120) return res.status(400).json({ error: 'email' });
+      const dup = await pool.query("SELECT 1 FROM users WHERE lower(email)=$1 AND id<>$2", [em, u.id]);
+      if (dup.rows.length) return res.status(409).json({ error: 'email_taken' });
+    }
+    await pool.query("UPDATE users SET email=$1 WHERE id=$2", [em || null, u.id]);
+  }
   await pool.query(
     "UPDATE users SET name=$1, age=$2, city=$3, about=$4, gender=$5, photo=$6 WHERE id=$7",
     [String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60),
@@ -782,7 +854,7 @@ app.get('/api/admin/overview', adminOnly, async (req, res) => {
 
 app.get('/api/admin/users', adminOnly, async (req, res) => {
   const q = await pool.query(
-    "SELECT u.id, u.login, u.name, u.gender, u.age, u.city, u.banned, u.verified, u.verif_status, u.created_at, u.last_seen, " +
+    "SELECT u.id, u.login, u.name, u.gender, u.age, u.city, u.banned, u.verified, u.verif_status, u.email, u.created_at, u.last_seen, " +
     "(SELECT count(*) FROM ads a WHERE a.user_id=u.id)::int AS ads, " +
     "(SELECT count(*) FROM messages m WHERE m.from_id=u.id)::int AS msgs, " +
     "(SELECT count(*) FROM broadcasts b WHERE b.user_id=u.id)::int AS bcasts " +
@@ -795,6 +867,15 @@ app.post('/api/admin/users/:id/ban', adminOnly, async (req, res) => {
   await pool.query("UPDATE users SET banned=$1 WHERE id=$2", [ban, req.params.id]);
   if (ban) await pool.query("UPDATE sessions SET ended_at=now() WHERE user_id=$1 AND ended_at IS NULL", [req.params.id]);
   res.json({ ok: true, banned: ban });
+});
+
+// админ: задать пользователю новый пароль
+app.post('/api/admin/users/:id/reset-password', adminOnly, async (req, res) => {
+  const pw = String((req.body && req.body.password) || '');
+  if (pw.length < 5) return res.status(400).json({ error: 'password' });
+  const r = await pool.query("UPDATE users SET pass_hash=$1 WHERE id=$2 RETURNING login", [hashPassword(pw), req.params.id]);
+  if (!r.rows.length) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
 });
 
 /* ---------- админ: модерация верификаций ---------- */
