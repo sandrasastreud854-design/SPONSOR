@@ -475,6 +475,8 @@ function timeAgo(ts){
   return Math.floor(s/86400)+' дн назад';
 }
 
+const VB = (ok,sz=17) => ok ? `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" style="flex:none;vertical-align:-3px" aria-label="Верифицирован"><circle cx="12" cy="12" r="11" fill="#1d9bf0"/><path d="M7 12.4l3.1 3.1L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : '';
+
 function cardHTML(a){
   const gl = a.g==='m'?'Мужчина':'Девушка';
   const cover = a.np
@@ -485,7 +487,7 @@ function cardHTML(a){
     <div class="c-top">
       <div class="ava ${a.g}">${a.name[0]||'?'}</div>
       <div>
-        <div class="c-name">${a.name}, ${a.age}${a.demo?' <span style="font-size:11px;font-weight:700;color:var(--gold);background:rgba(201,162,75,.15);padding:2px 7px;border-radius:10px;vertical-align:middle">Пример</span>':''}</div>
+        <div class="c-name">${a.name}, ${a.age} ${VB(a.ver)}${a.demo?' <span style="font-size:11px;font-weight:700;color:var(--gold);background:rgba(201,162,75,.15);padding:2px 7px;border-radius:10px;vertical-align:middle">Пример</span>':''}</div>
         <div class="c-meta">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.6-7-11a7 7 0 1114 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           ${a.city}
@@ -581,7 +583,7 @@ function openAd(id){
 
   const ava=document.getElementById('adAva');
   ava.className='ava '+a.g; ava.textContent=a.name[0]||'?';
-  document.getElementById('adName').textContent=a.name+', '+a.age+(a.demo?' · пример':'');
+  document.getElementById('adName').innerHTML=a.name+', '+a.age+' '+VB(a.ver)+(a.demo?' <span style="font-size:12px;color:var(--gold)">· пример</span>':'');
   document.getElementById('adCity').innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.6-7-11a7 7 0 1114 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> '+a.city;
   const tag=document.getElementById('adTag'); tag.className='tag '+a.g; tag.textContent=gl;
   const bud=document.getElementById('adBudget');
@@ -602,7 +604,7 @@ function openAd(id){
 async function loadAds(){
   try{
     const d=await (await fetch('/api/ads')).json();
-    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,np:a.nphotos||0,budget:a.budget||'',demo:!!a.is_demo,time:timeAgo(a.created_at)}));
+    ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,np:a.nphotos||0,budget:a.budget||'',demo:!!a.is_demo,ver:!!a.verified,time:timeAgo(a.created_at)}));
   }catch(e){ ads=[]; }
   render();
 }
