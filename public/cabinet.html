@@ -117,7 +117,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
   <!-- ПРОФИЛЬ -->
   <section class="pane on" id="pane-profile">
     <h2>Мой профиль</h2>
-    <div class="card">
+    <div id="profView"></div>
+    <div class="card" id="profEdit" style="display:none">
       <div style="display:flex;gap:16px;align-items:center;margin-bottom:6px">
         <div class="avatar" id="pAvatarWrap">
           <img id="pAvatar" alt="">
@@ -150,6 +151,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
       <textarea id="pAbout" placeholder="пара слов о себе и что ищете"></textarea>
       <div style="margin-top:16px;display:flex;align-items:center;gap:14px">
         <button class="btn" id="pSave">Сохранить</button>
+        <button class="btn ghost" id="pCancel" type="button">Отмена</button>
         <span class="ok-msg" id="pOk"></span>
       </div>
     </div>
@@ -225,10 +227,37 @@ async function loadMe(){
   ME = d.user;
   $('#who').textContent = '@'+ME.login;
   gender = ME.gender;
-  $('#pName').value = ME.name||''; $('#pAge').value = ME.age||''; $('#pCity').value = ME.city||'';
-  $('#pAbout').value = ME.about||'';
-  setGender(ME.gender);
-  setAvatar(ME.photo);
+  renderProfileView();
+}
+/* режим просмотра своей анкеты */
+function renderProfileView(){
+  const u=ME||{};
+  const av = u.photo
+    ? `<img src="${esc(u.photo)}" alt="" style="width:118px;height:118px;border-radius:50%;object-fit:cover;flex:none">`
+    : `<div style="width:118px;height:118px;border-radius:50%;background:var(--card-2);border:1px solid var(--line);display:grid;place-items:center;color:#6E6354;flex:none"><svg viewBox="0 0 24 24" width="62" height="62" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4.2 4-6.5 8-6.5s8 2.3 8 6.5"/></svg></div>`;
+  $('#profView').innerHTML=`<div class="card">
+    <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+      ${av}
+      <div style="flex:1;min-width:200px">
+        <div style="font-size:23px;font-weight:700">${esc(u.name||u.login)}</div>
+        <div class="muted" style="margin:5px 0 2px">${u.gender==='m'?'Мужчина':u.gender==='w'?'Девушка':''}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''}</div>
+        <div class="muted" style="font-size:13px">@${esc(u.login)}</div>
+      </div>
+    </div>
+    <div style="margin-top:18px">
+      <div class="muted" style="font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">О себе</div>
+      <div style="white-space:pre-wrap;line-height:1.55">${u.about?esc(u.about):'<span class="muted">Описание пока не добавлено</span>'}</div>
+    </div>
+    <button class="btn" id="pEditBtn" style="margin-top:20px">Изменить профиль</button>
+  </div>`;
+  $('#pEditBtn').onclick=showEdit;
+  $('#profView').style.display='block'; $('#profEdit').style.display='none';
+}
+function showEdit(){
+  $('#pName').value=ME.name||''; $('#pAge').value=ME.age||''; $('#pCity').value=ME.city||'';
+  $('#pAbout').value=ME.about||''; setGender(ME.gender); setAvatar(ME.photo); newPhoto=undefined;
+  $('#pOk').textContent='';
+  $('#profView').style.display='none'; $('#profEdit').style.display='block';
 }
 function setGender(g){ gender=g; [...$('#pGender').children].forEach(b=>b.classList.toggle('on', b.dataset.g===g)); }
 function setAvatar(p){
@@ -257,9 +286,10 @@ $('#pSave').onclick=async()=>{
   if(newPhoto!==undefined) body.photo=newPhoto;
   const r=await fetch('/api/me',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   $('#pSave').disabled=false;
-  if(r.ok){ const d=await r.json(); ME=d.user; newPhoto=undefined; $('#pOk').textContent='Сохранено ✓'; setTimeout(()=>$('#pOk').textContent='',2500); }
+  if(r.ok){ const d=await r.json(); ME=d.user; newPhoto=undefined; renderProfileView(); }
   else $('#pOk').textContent='Ошибка сохранения';
 };
+$('#pCancel').onclick=renderProfileView;
 
 /* ---- вкладки ---- */
 document.querySelector('.tabbar').addEventListener('click',e=>{
