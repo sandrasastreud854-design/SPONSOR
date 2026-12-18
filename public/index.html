@@ -233,9 +233,10 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
   header{position:static}
   .hwrap{padding:11px 14px;gap:0}
   .logo-txt{font-size:17px}
-  #installBtn{display:none!important}
-  #authLink{margin-right:8px!important;padding:9px 12px;font-size:13px;border-radius:9px}
-  .btn-gold{padding:9px 11px;font-size:13px;border-radius:9px;display:inline-flex;align-items:center;margin-right:0}
+  #installBtn{display:inline-flex!important;margin-right:7px!important;padding:8px 10px}
+  .install-label{display:none}
+  #authLink{margin-right:7px!important;padding:8px 11px;font-size:13px;border-radius:9px}
+  .btn-gold{padding:8px 10px;font-size:13px;border-radius:9px;display:inline-flex;align-items:center;margin-right:0}
   .btn-gold .icon{width:20px;height:20px;margin:0}
   .submit-label{display:none}
   .hero{padding:44px 18px 30px;min-height:320px;display:flex;flex-direction:column;justify-content:center}
@@ -273,8 +274,11 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
       <a class="nav-channel hide" id="navChannel" target="_blank" rel="noopener">Канал</a>
     </nav>
     <div class="spacer"></div>
-    <button class="btn btn-ghost" id="installBtn" style="display:none;margin-right:10px;white-space:nowrap">📲 Установить</button>
     <a class="btn btn-ghost" id="authLink" href="/auth.html" data-track="open_auth" style="margin-right:10px;white-space:nowrap">Войти</a>
+    <button class="btn btn-ghost" id="installBtn" title="Установить приложение" aria-label="Установить приложение" style="display:inline-flex;align-items:center;gap:7px;margin-right:10px">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+      <span class="install-label">Установить</span>
+    </button>
     <a class="btn btn-gold" id="submitBtn" href="/submit.html" data-track="click_submit">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       <span class="submit-label">Подать объявление</span>
