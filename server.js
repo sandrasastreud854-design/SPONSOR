@@ -825,7 +825,7 @@ app.get('/api/broadcasts/feed', async (req, res) => {
 app.post('/api/track', async (req, res) => {
   const u = await currentUser(req);
   const { kind, target } = req.body || {};
-  const allowed = ['page_view', 'open_ad', 'click_submit', 'click_write', 'open_auth', 'click_cta', 'search', 'filter', 'open_chat', 'send_message'];
+  const allowed = ['page_view', 'open_ad', 'click_submit', 'click_write', 'open_auth', 'click_cta', 'search', 'filter', 'open_chat', 'send_message', 'open_channel'];
   if (!allowed.includes(kind)) return res.json({ ok: false });
   await logEvent(u ? u.id : null, kind, target, req);
   res.json({ ok: true });
@@ -942,6 +942,32 @@ app.get('/api/admin/events/summary', adminOnly, async (req, res) => {
 });
 
 // Клики из канала по дням (разбивка сегодня/вчера/…), часовой пояс Киева
+// Динамика по дням: клики по авторам из канала, переходы в канал, новые юзеры/анкеты, визиты
+app.get('/api/admin/trends', adminOnly, async (req, res) => {
+  try {
+    let days = parseInt(req.query.days, 10); if (![7, 14, 30].includes(days)) days = 14;
+    const since = `now() - interval '${days} days'`;
+    async function daily(table, tcol, cond) {
+      const dcol = `((${tcol} AT TIME ZONE 'Europe/Kiev')::date)::text`;
+      const q = await pool.query(`SELECT ${dcol} d, count(*)::int n FROM ${table} WHERE ${tcol} >= ${since}${cond ? ' AND ' + cond : ''} GROUP BY 1`);
+      const m = {}; for (const r of q.rows) m[r.d] = r.n; return m;
+    }
+    const authorClicks = await daily('tg_click_log', 'created_at');
+    const toChannel    = await daily('events', 'created_at', "kind='open_channel'");
+    const newUsers     = await daily('users', 'created_at');
+    const newAds       = await daily('ads', 'created_at');
+    const visits       = await daily('visits', 'ts');
+    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kiev' });
+    const labels = [];
+    for (let i = days - 1; i >= 0; i--) labels.push(fmt.format(new Date(Date.now() - i * 86400000)));
+    const pick = m => labels.map(k => m[k] || 0);
+    res.json({ days, labels, series: {
+      authorClicks: pick(authorClicks), toChannel: pick(toChannel),
+      newUsers: pick(newUsers), newAds: pick(newAds), visits: pick(visits)
+    }});
+  } catch (e) { console.error('trends failed:', e.message); res.status(500).json({ error: 'trends' }); }
+});
+
 app.get('/api/admin/tg-clicks-daily', adminOnly, async (req, res) => {
   const q = await pool.query(
     "SELECT to_char((created_at AT TIME ZONE 'Europe/Kiev')::date,'YYYY-MM-DD') AS d, count(*)::int n " +
