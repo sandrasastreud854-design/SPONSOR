@@ -116,6 +116,7 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
       <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
       <a data-nav="verif"><span class="ic">✅</span>Верификация<span class="pill" id="pillVerif">0</span></a>
       <a data-nav="reports"><span class="ic">🚩</span>Жалобы<span class="pill" id="pillReports">0</span></a>
+      <a data-nav="vip"><span class="ic">★</span>VIP-заявки<span class="pill" id="pillVip">0</span></a>
       <a data-nav="trends"><span class="ic">📊</span>Динамика</a>
       <a data-nav="chpost"><span class="ic">📢</span>Пост в канал</a>
       <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
@@ -155,6 +156,12 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
       <div class="panel" id="panel-reports">
         <div class="sub">Жалобы пользователей</div>
         <div id="reportsBox"><div class="empty">Загрузка…</div></div>
+      </div>
+
+      <!-- VIP-ЗАЯВКИ -->
+      <div class="panel" id="panel-vip">
+        <div class="sub">Заявки на VIP (оплата криптой). Проверьте приход в кошельке по TXID → подтвердите.</div>
+        <div id="vipBox"><div class="empty">Загрузка…</div></div>
       </div>
 
       <!-- ПОСТ В КАНАЛ -->
@@ -279,8 +286,8 @@ function fmtEta(sec){
 }
 
 /* ── навигация ── */
-const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',reports:'Жалобы',trends:'Динамика',chpost:'Пост в канал',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
-const PANEL={overview:'overview',moderation:'moderation',verif:'verif',reports:'reports',trends:'trends',chpost:'chpost',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',reports:'Жалобы',vip:'VIP-заявки',trends:'Динамика',chpost:'Пост в канал',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',verif:'verif',reports:'reports',vip:'vip',trends:'trends',chpost:'chpost',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
 function show(nav){
   currentNav=nav;
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
@@ -296,6 +303,7 @@ function reload(){
   else if(nav==='moderation'){ loadQueue(); loadStats(); }
   else if(nav==='verif'){ loadVerif(); }
   else if(nav==='reports'){ loadReports(); }
+  else if(nav==='vip'){ loadVip(); }
   else if(nav==='trends'){ loadTrends(); }
   else if(nav==='chpost'){ initChpost(); }
   else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
@@ -315,6 +323,7 @@ async function loadBadges(){
     const pf=$('#pillFlag'); pf.textContent=d.flaggedMessages||0; pf.classList.toggle('on',(d.flaggedMessages||0)>0);
     const pv=$('#pillVerif'); if(pv){ pv.textContent=d.pendingVerif||0; pv.classList.toggle('on',(d.pendingVerif||0)>0); }
     const pr=$('#pillReports'); if(pr){ pr.textContent=d.openReports||0; pr.classList.toggle('on',(d.openReports||0)>0); }
+    const pvp=$('#pillVip'); if(pvp){ pvp.textContent=d.openVip||0; pvp.classList.toggle('on',(d.openVip||0)>0); }
   }catch(e){}
 }
 
@@ -533,6 +542,28 @@ async function loadReports(){
 }
 window.reportDone=async id=>{ await api('/api/admin/reports/'+id+'/done',{method:'POST'}); loadReports(); loadBadges(); };
 window.reportBan=async(uid,rid)=>{ if(!confirm('Забанить пользователя и закрыть жалобу?'))return; await api('/api/admin/users/'+uid+'/ban',{method:'POST',body:JSON.stringify({ban:true})}); await api('/api/admin/reports/'+rid+'/done',{method:'POST'}); loadReports(); loadBadges(); };
+
+async function loadVip(){
+  const box=$('#vipBox'); if(!box)return; box.innerHTML='<div class="empty">Загрузка…</div>';
+  try{
+    const list=await (await api('/api/admin/vip')).json();
+    box.innerHTML=!list.length?'<div class="empty">Заявок на VIP нет</div>':
+      '<div class="grid">'+list.map(v=>`<div class="row">
+        <div class="main">
+          <div class="nm">★ ${esc(v.ad_name||'')}, <span style="color:var(--muted);font-weight:400">${esc(v.city||'')} · анкета #${v.ad_id} · ${dt(v.created_at)}</span></div>
+          <div class="meta">От: @${esc(v.login||'')}${v.name?' ('+esc(v.name)+')':''}</div>
+          <div class="meta" style="margin-top:6px;word-break:break-all">TXID: <a href="https://tronscan.org/#/transaction/${encodeURIComponent(v.txid)}" target="_blank" rel="noopener" style="color:var(--gold)">${esc(v.txid)}</a></div>
+          ${v.vip_until?`<div class="meta" style="margin-top:4px">Текущий VIP до: ${dt(v.vip_until)}</div>`:''}
+        </div>
+        <div class="acts">
+          <button class="btn" onclick="vipApprove(${v.id})">Подтвердить</button>
+          <button class="btn btn-rej" onclick="vipReject(${v.id})">Отклонить</button>
+        </div>
+      </div>`).join('')+'</div>';
+  }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
+}
+window.vipApprove=async id=>{ if(!confirm('Подтвердить оплату и включить VIP? Проверьте приход по TXID в кошельке.'))return; await api('/api/admin/vip/'+id+'/approve',{method:'POST'}); loadVip(); loadBadges(); };
+window.vipReject=async id=>{ if(!confirm('Отклонить заявку?'))return; await api('/api/admin/vip/'+id+'/reject',{method:'POST'}); loadVip(); loadBadges(); };
 
 /* ---- пост в канал ---- */
 let cpPhoto=null;
