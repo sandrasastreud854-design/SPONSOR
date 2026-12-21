@@ -12,7 +12,7 @@ app.use(express.json({ limit: '8mb' }));
 app.get('/health', (req, res) => res.status(200).send('ok'));
 
 // ── SEO: город-страницы, sitemap, robots ──
-const BASE = 'https://sponsor-ld48.onrender.com';
+const BASE = (process.env.PUBLIC_URL || 'https://sponsormp.mooo.com').replace(/\/+$/, '');
 const CITY_PAGES = {
   'moskva':'Москва','sankt-peterburg':'Санкт-Петербург','novosibirsk':'Новосибирск',
   'ekaterinburg':'Екатеринбург','kazan':'Казань','nizhniy-novgorod':'Нижний Новгород',
@@ -43,7 +43,7 @@ app.get('/znakomstva/:slug', (req, res) => {
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${_esc(title)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${_esc(desc)}$2`)
     .replace(/(<meta property="og:url" content=")[^"]*(">)/, `$1${url}$2`)
-    .replace('<link rel="icon"', `<link rel="canonical" href="${url}">\n<link rel="icon"`)
+    .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}">`)
     .replace('Прямые знакомства <span>без посредников</span>', `${_esc(city)} — знакомства <span>за МП</span>`)
     .replace('Размещайте и смотрите анкеты в один клик. Каждое объявление проходит модерацию и дублируется в наш Telegram-канал.', _esc(lead))
     .replace('</body>', `
@@ -62,8 +62,46 @@ app.get('/znakomstva/:slug', (req, res) => {
   res.set('Content-Type', 'text/html; charset=utf-8').send(html);
 });
 
+// Отдельная страница объявления — реальный URL с контентом и мета-тегами для индексации
+app.get('/ad/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.redirect('/');
+  let ad;
+  try {
+    const q = await pool.query(
+      "SELECT a.id, a.gender, a.name, a.age, a.city, a.description, a.budget, COALESCE(u.verified,false) AS verified " +
+      "FROM ads a LEFT JOIN users u ON u.id=a.user_id WHERE a.id=$1 AND a.status='approved'", [id]);
+    ad = q.rows[0];
+  } catch (e) {}
+  if (!ad) return res.redirect('/');
+  let html = indexHtml(); if (!html) return res.redirect('/');
+  const gl = ad.gender === 'm' ? 'Мужчина' : 'Девушка';
+  const nm = ad.name || gl;
+  const url = `${BASE}/ad/${id}`;
+  const title = `${nm}, ${ad.age || ''} — ${ad.city || 'Россия'} · встречи за МП | SponsorMP`;
+  const dshort = String(ad.description || '').replace(/\s+/g, ' ').trim().slice(0, 155);
+  const desc = dshort || `${gl}, ${ad.city || ''}. Знакомства и встречи за материальную поддержку — SponsorMP.`;
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${_esc(title)}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${_esc(desc)}$2`)
+    .replace(/(<meta property="og:url" content=")[^"]*(">)/, `$1${url}$2`)
+    .replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${_esc(title)}$2`)
+    .replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${_esc(desc)}$2`)
+    .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}">`)
+    .replace('</body>', `
+<section style="max-width:720px;margin:40px auto;padding:0 20px;color:#cfcfcf;font-size:15px;line-height:1.7">
+  <h1 style="color:#e9c06a;margin-bottom:6px">${_esc(nm)}, ${ad.age || ''} — ${_esc(ad.city || '')}</h1>
+  <p style="color:#9a8d78;margin-bottom:14px">${gl} · встречи за материальную поддержку${ad.verified ? ' · ✅ Верифицированный пользователь' : ''}</p>
+  ${ad.budget ? `<p><b>МП за встречу:</b> ${_esc(ad.budget)}</p>` : ''}
+  <p>${_esc(ad.description || '')}</p>
+  <p style="margin-top:18px"><a href="/" style="color:#e9c06a">← Все анкеты на SponsorMP</a></p>
+</section>
+<script>window.__PREAD__=${id};</script></body>`);
+  res.set('Content-Type', 'text/html; charset=utf-8').send(html);
+});
+
 app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nSitemap: ${BASE}/sitemap.xml\n`);
+  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /cabinet.html\nDisallow: /auth.html\nDisallow: /api/\nDisallow: /go/\nSitemap: ${BASE}/sitemap.xml\n`);
 });
 
 // Digital Asset Links — чтобы Android-приложение (TWA/.apk) открывало сайт на весь экран без адресной строки.
@@ -78,14 +116,18 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   }]);
 });
 
-app.get('/sitemap.xml', (req, res) => {
+app.get('/sitemap.xml', async (req, res) => {
   const urls = [
     { loc: `${BASE}/`, freq: 'daily', pr: '1.0' },
     { loc: `${BASE}/submit.html`, freq: 'monthly', pr: '0.8' },
     ...Object.keys(CITY_PAGES).map(slug => ({ loc: `${BASE}/znakomstva/${slug}`, freq: 'daily', pr: '0.7' })),
   ];
+  try {
+    const q = await pool.query("SELECT id, created_at FROM ads WHERE status='approved' AND COALESCE(is_demo,false)=false ORDER BY created_at DESC LIMIT 2000");
+    for (const r of q.rows) urls.push({ loc: `${BASE}/ad/${r.id}`, freq: 'weekly', pr: '0.6', lastmod: new Date(r.created_at).toISOString().slice(0, 10) });
+  } catch (e) { console.error('sitemap ads failed:', e.message); }
   const body = urls.map(u =>
-    `  <url>\n    <loc>${u.loc}</loc>\n    <changefreq>${u.freq}</changefreq>\n    <priority>${u.pr}</priority>\n  </url>`
+    `  <url>\n    <loc>${u.loc}</loc>\n${u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : ''}    <changefreq>${u.freq}</changefreq>\n    <priority>${u.pr}</priority>\n  </url>`
   ).join('\n');
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`);
 });
