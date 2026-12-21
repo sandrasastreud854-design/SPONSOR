@@ -60,6 +60,7 @@ async function init() {
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS tg_clicks INT   NOT NULL DEFAULT 0;
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS user_id   INT;
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS is_demo   BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS bumped_at TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS settings (
       k TEXT PRIMARY KEY,
@@ -95,6 +96,7 @@ async function init() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verif_at     TIMESTAMPTZ;
     -- ── E-mail (для сброса пароля) ──
     ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INT;
 
     -- ── Коды сброса пароля ──
     CREATE TABLE IF NOT EXISTS pw_resets (
@@ -198,6 +200,15 @@ async function init() {
       PRIMARY KEY (blocker_id, blocked_id)
     );
     CREATE INDEX IF NOT EXISTS idx_blocks_blocker ON blocks (blocker_id);
+    CREATE TABLE IF NOT EXISTS push_subs (
+      id         SERIAL PRIMARY KEY,
+      user_id    INT NOT NULL,
+      endpoint   TEXT NOT NULL UNIQUE,
+      p256dh     TEXT NOT NULL,
+      auth       TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs (user_id);
     CREATE INDEX IF NOT EXISTS idx_tgclick_ad  ON tg_click_log (ad_id);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
