@@ -913,7 +913,7 @@ app.get('/api/broadcasts/feed', async (req, res) => {
 app.post('/api/track', async (req, res) => {
   const u = await currentUser(req);
   const { kind, target } = req.body || {};
-  const allowed = ['page_view', 'open_ad', 'click_submit', 'click_write', 'open_auth', 'click_cta', 'search', 'filter', 'open_chat', 'send_message', 'open_channel'];
+  const allowed = ['page_view', 'open_ad', 'click_submit', 'click_write', 'open_auth', 'click_cta', 'search', 'filter', 'open_chat', 'send_message', 'open_channel', 'install_click', 'app_installed', 'app_open'];
   if (!allowed.includes(kind)) return res.json({ ok: false });
   await logEvent(u ? u.id : null, kind, target, req);
   res.json({ ok: true });
@@ -1045,13 +1045,16 @@ app.get('/api/admin/trends', adminOnly, async (req, res) => {
     const newUsers     = await daily('users', 'created_at');
     const newAds       = await daily('ads', 'created_at');
     const visits       = await daily('visits', 'ts');
+    const installClicks= await daily('events', 'created_at', "kind='install_click'");
+    const appOpens     = await daily('events', 'created_at', "kind='app_open'");
     const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kiev' });
     const labels = [];
     for (let i = days - 1; i >= 0; i--) labels.push(fmt.format(new Date(Date.now() - i * 86400000)));
     const pick = m => labels.map(k => m[k] || 0);
     res.json({ days, labels, series: {
       authorClicks: pick(authorClicks), toChannel: pick(toChannel),
-      newUsers: pick(newUsers), newAds: pick(newAds), visits: pick(visits)
+      newUsers: pick(newUsers), newAds: pick(newAds), visits: pick(visits),
+      installClicks: pick(installClicks), appOpens: pick(appOpens)
     }});
   } catch (e) { console.error('trends failed:', e.message); res.status(500).json({ error: 'trends' }); }
 });
