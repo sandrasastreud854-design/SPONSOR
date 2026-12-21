@@ -420,6 +420,52 @@ app.post('/api/admin/settings', adminOnly, async (req, res) => {
 });
 
 // Отправить в канал пост с кнопкой-ссылкой и закрепить его
+// Произвольный пост в канал из админки: текст + опциональная картинка + опциональная кнопка
+app.post('/api/admin/channel-post', adminOnly, async (req, res) => {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return res.status(400).json({ error: 'bot_not_configured' });
+  let chat = process.env.TELEGRAM_CHANNEL || '';
+  if (!chat) {
+    const r = await pool.query("SELECT v FROM settings WHERE k='channel_tg'");
+    const u = r.rows[0] && r.rows[0].v;
+    if (u) chat = '@' + u;
+  }
+  if (!chat) return res.status(400).json({ error: 'no_channel' });
+
+  const { text, photo, buttonText, url } = req.body || {};
+  const msg = String(text || '').trim();
+  const hasPhoto = typeof photo === 'string' && photo.startsWith('data:image/') && photo.length < 6000000;
+  if (!msg && !hasPhoto) return res.status(400).json({ error: 'empty' });
+
+  let reply_markup;
+  const link = String(url || '').trim();
+  const btn = String(buttonText || '').trim();
+  if (btn && /^https?:\/\//.test(link)) reply_markup = { inline_keyboard: [[{ text: btn.slice(0, 64), url: link }]] };
+
+  const api = `https://api.telegram.org/bot${token}/`;
+  try {
+    let resp;
+    if (hasPhoto) {
+      const blob = dataUrlToBlob(photo);
+      const fd = new FormData();
+      fd.append('chat_id', chat);
+      if (msg) fd.append('caption', msg.slice(0, 1024));
+      if (reply_markup) fd.append('reply_markup', JSON.stringify(reply_markup));
+      if (blob) fd.append('photo', blob, 'post.jpg');
+      resp = await (await fetch(api + 'sendPhoto', { method: 'POST', body: fd })).json();
+    } else {
+      resp = await (await fetch(api + 'sendMessage', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text: msg.slice(0, 4000), reply_markup })
+      })).json();
+    }
+    if (!resp.ok) return res.status(400).json({ error: 'send_failed', detail: resp.description });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'exception', detail: e.message });
+  }
+});
+
 app.post('/api/admin/pin', adminOnly, async (req, res) => {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return res.status(400).json({ error: 'bot_not_configured' });
