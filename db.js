@@ -177,6 +177,27 @@ async function init() {
     CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind);
     CREATE INDEX IF NOT EXISTS idx_pv_target   ON profile_views (target_id);
     CREATE INDEX IF NOT EXISTS idx_tgclick_at  ON tg_click_log (created_at);
+
+    -- ── Жалобы ──
+    CREATE TABLE IF NOT EXISTS reports (
+      id          SERIAL PRIMARY KEY,
+      reporter_id INT,
+      kind        TEXT NOT NULL,                -- 'ad' | 'user'
+      target_id   INT NOT NULL,
+      reason      TEXT DEFAULT '',
+      status      TEXT NOT NULL DEFAULT 'open', -- open | done
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status);
+
+    -- ── Блокировки пользователей ──
+    CREATE TABLE IF NOT EXISTS blocks (
+      blocker_id INT NOT NULL,
+      blocked_id INT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (blocker_id, blocked_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_blocks_blocker ON blocks (blocker_id);
     CREATE INDEX IF NOT EXISTS idx_tgclick_ad  ON tg_click_log (ad_id);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
