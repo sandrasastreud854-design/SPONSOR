@@ -61,6 +61,7 @@ async function init() {
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS user_id   INT;
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS is_demo   BOOLEAN NOT NULL DEFAULT false;
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS bumped_at TIMESTAMPTZ;
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS vip_until TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS settings (
       k TEXT PRIMARY KEY,
@@ -209,6 +210,15 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs (user_id);
+    CREATE TABLE IF NOT EXISTS vip_requests (
+      id         SERIAL PRIMARY KEY,
+      ad_id      INT NOT NULL,
+      user_id    INT NOT NULL,
+      txid       TEXT NOT NULL,
+      status     TEXT NOT NULL DEFAULT 'open',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_vip_status ON vip_requests (status);
     CREATE INDEX IF NOT EXISTS idx_tgclick_ad  ON tg_click_log (ad_id);
   `);
   await pool.query("INSERT INTO settings(k,v) VALUES ('support_tg',$1) ON CONFLICT (k) DO NOTHING", [process.env.SUPPORT_TG || '']);
