@@ -85,6 +85,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bubble{max-width:75%;padding:9px 12px;border-radius:13px;font-size:14.5px;line-height:1.4;word-wrap:break-word}
 .bubble.them{background:var(--card-2);align-self:flex-start;border-bottom-left-radius:4px}
 .bubble.me{background:var(--gold);color:var(--bg);align-self:flex-end;border-bottom-right-radius:4px}
+.tick{font-size:11px;margin-left:7px;opacity:.65;vertical-align:-1px;font-weight:700}
+.tstatus{font-size:12px;color:var(--gold);font-weight:600;margin-top:1px}
 .sendbar{display:flex;gap:8px;padding:11px;border-top:1px solid var(--line)}
 .sendbar input{flex:1}
 .empty{display:grid;place-items:center;height:100%;color:var(--muted);font-size:14px;text-align:center;padding:20px}
@@ -521,15 +523,24 @@ async function loadConvs(){
 }
 $('#convs').addEventListener('click',e=>{const c=e.target.closest('.conv[data-uid]');if(!c)return;openChat(+c.dataset.uid,c.dataset.nm);});
 
+function closeThread(){ $('#chatwrap').classList.remove('show-thread'); chatUid=null; stopPoll(); }
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!chatUid) return;
+  const lb=document.getElementById('lightbox');
+  if(lb && lb.style.display==='flex') return; // сначала Escape закрывает фото
+  closeThread();
+});
 function openChat(uid,name){
   chatUid=uid; lastMsgId=0; shownIds=new Set(); pollBusy=false;
   $('#chatwrap').classList.add('show-thread');
   $('#thread').innerHTML=`
-    <div class="thead"><button class="back" id="chatBack">←</button><b id="thName">${esc(name)}</b></div>
+    <div class="thead"><button class="back" id="chatBack">←</button><div style="min-width:0"><b id="thName">${esc(name)}</b><div class="tstatus" id="tstatus" style="display:none">печатает…</div></div></div>
     <div class="msgs" id="msgs"></div>
     <div class="sendbar"><input type="file" id="chatFile" accept="image/*" style="display:none"><button class="btn ghost" id="chatAttach" title="Отправить фото" style="padding:0 13px;font-size:17px">📷</button><input id="chatInput" placeholder="Сообщение…" autocomplete="off"><button class="btn" id="chatSend">→</button></div>`;
-  $('#chatBack').onclick=()=>{ $('#chatwrap').classList.remove('show-thread'); chatUid=null; stopPoll(); };
+  $('#chatBack').onclick=closeThread;
   $('#chatSend').onclick=sendMsg;
+  let lastTypeSent=0;
+  $('#chatInput').addEventListener('input',()=>{ const now=Date.now(); if(chatUid && now-lastTypeSent>2500){ lastTypeSent=now; fetch('/api/chats/'+chatUid+'/typing',{method:'POST'}).catch(()=>{}); } });
   $('#chatInput').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();sendMsg();}});
   $('#chatAttach').onclick=()=>$('#chatFile').click();
   $('#chatFile').onchange=ev=>{const f=ev.target.files[0];if(f)resizeImg(f,1000,d=>sendPhoto(d));ev.target.value='';};
@@ -542,14 +553,14 @@ async function pollMsgs(scroll){
   pollBusy=true;
   try{
     const uidAtStart=chatUid;
-    const list=await (await fetch('/api/chats/'+chatUid+'?after='+lastMsgId)).json();
-    if(!Array.isArray(list)||uidAtStart!==chatUid)return;
+    const data=await (await fetch('/api/chats/'+chatUid+'?after='+lastMsgId)).json();
+    if(!data||!Array.isArray(data.messages)||uidAtStart!==chatUid)return;
     const box=$('#msgs'); if(!box)return;
     let added=0;
-    list.forEach(m=>{
+    data.messages.forEach(m=>{
       if(shownIds.has(m.id))return;          // уже показано — не дублируем
       shownIds.add(m.id); lastMsgId=Math.max(lastMsgId,m.id);
-      const d=document.createElement('div'); d.className='bubble '+(m.mine?'me':'them');
+      const d=document.createElement('div'); d.className='bubble '+(m.mine?'me':'them'); d.dataset.id=m.id;
       if(m.photo){
         d.style.padding='4px';
         const img=document.createElement('img'); img.src=m.photo; img.loading='lazy';
@@ -557,8 +568,15 @@ async function pollMsgs(scroll){
         img.onclick=()=>openLightbox(m.photo); d.appendChild(img);
         if(m.body){ const t=document.createElement('div'); t.textContent=m.body; t.style.cssText='padding:4px 6px 2px'; d.appendChild(t); }
       } else d.textContent=m.body;
+      if(m.mine){ const tk=document.createElement('span'); tk.className='tick'; tk.textContent='✓'; d.appendChild(tk); }
       box.appendChild(d); added++;
     });
+    // галочки прочитано/не прочитано на своих сообщениях
+    if(typeof data.readUpTo==='number'){
+      box.querySelectorAll('.bubble.me[data-id]').forEach(el=>{ const tk=el.querySelector('.tick'); if(tk) tk.textContent=(+el.dataset.id<=data.readUpTo)?'✓✓':'✓'; });
+    }
+    // индикатор «печатает»
+    const ts=$('#tstatus'); if(ts) ts.style.display=data.typing?'block':'none';
     if(added&&(scroll||box.scrollHeight-box.scrollTop-box.clientHeight<160)) box.scrollTop=box.scrollHeight;
   } finally { pollBusy=false; }
 }
