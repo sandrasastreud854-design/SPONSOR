@@ -266,6 +266,8 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 .pager button.cur{background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;border-color:transparent;font-weight:800}
 .pager button:disabled{opacity:.4;cursor:default}
 .pager .dots{color:#8A7E6C;padding:0 2px}
+.ad-report{display:block;margin:14px auto 2px;background:none;border:none;color:#8A7E6C;font-size:13px;cursor:pointer;text-decoration:underline;font-family:inherit}
+.ad-report:hover{color:#c98b78}
 .promoFree{max-width:1180px;margin:0 auto;padding:0 20px 10px}
 .pf-in{position:relative;display:flex;align-items:center;gap:16px;background:linear-gradient(100deg,rgba(201,162,75,.18),rgba(201,162,75,.05));border:1px solid rgba(201,162,75,.42);border-radius:14px;padding:16px 22px}
 .pf-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -490,6 +492,7 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 14.3l.2 4.2c.4 0 .6-.2.8-.4l2-1.9 4.1 3c.75.4 1.3.2 1.5-.7l2.7-12.6c.3-1.1-.4-1.6-1.1-1.3L3.3 10.6c-1.1.4-1.1 1-.2 1.3l4.5 1.4L18 6.6c.5-.3.9-.1.5.2z"/></svg>
         Написать в Telegram
       </a>
+      <button type="button" id="adReport" class="ad-report">⚠ Пожаловаться на анкету</button>
     </div>
   </div>
 </div>
@@ -612,8 +615,19 @@ document.getElementById('adClose').onclick=closeAd;
 adModal.onclick=e=>{ if(e.target===adModal) closeAd(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeAd(); });
 
+let curAdId=null;
+document.getElementById('adReport').onclick=async function(){
+  if(!curAdId) return;
+  const reason=prompt('Что не так с анкетой? (фейк, спам, мошенник, оскорбления…)','');
+  if(reason===null) return;
+  await fetch('/api/ads/'+curAdId+'/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:reason})}).catch(()=>{});
+  this.textContent='✓ Жалоба отправлена, спасибо'; this.disabled=true;
+};
+
 function openAd(id){
   const a=ads.find(x=>String(x.id)===String(id)); if(!a) return;
+  curAdId=a.id;
+  const rb=document.getElementById('adReport'); rb.textContent='⚠ Пожаловаться на анкету'; rb.disabled=false; rb.style.display=a.demo?'none':'block';
   const gl=a.g==='m'?'Мужчина':'Девушка';
   const g=document.getElementById('adGallery');
   if(a.np){
