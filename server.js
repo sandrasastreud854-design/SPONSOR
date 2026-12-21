@@ -882,6 +882,8 @@ app.post('/api/chats/:uid', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const other = parseInt(req.params.uid, 10);
   if (!other || other === u.id) return res.status(400).json({ error: 'uid' });
+  const bl = await pool.query("SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1) LIMIT 1", [u.id, other]);
+  if (bl.rows.length) return res.status(403).json({ error: 'blocked' });
   const body = String((req.body || {}).body || '').trim().slice(0, 2000);
   let photo = (req.body || {}).photo;
   photo = (typeof photo === 'string' && photo.startsWith('data:image/') && photo.length < 1500000) ? photo : '';
@@ -894,6 +896,44 @@ app.post('/api/chats/:uid', async (req, res) => {
     [u.id, other, body, photo, bad.length > 0, bad.join(',')]);
   logEvent(u.id, 'message', 'to:' + other, req);
   res.json({ ok: true, id: ins.rows[0].id, at: ins.rows[0].created_at });
+});
+
+/* ---------- жалобы и блокировки ---------- */
+app.post('/api/ads/:id/report', async (req, res) => {
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  const u = await currentUser(req);
+  const reason = String((req.body || {}).reason || '').slice(0, 300);
+  if (u) { const r = await pool.query("SELECT 1 FROM reports WHERE reporter_id=$1 AND created_at > now() - interval '8 seconds' LIMIT 1", [u.id]); if (r.rows.length) return res.json({ ok: true }); }
+  await pool.query("INSERT INTO reports(reporter_id, kind, target_id, reason) VALUES ($1,'ad',$2,$3)", [u ? u.id : null, id, reason]);
+  res.json({ ok: true });
+});
+
+app.post('/api/chats/:uid/report', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10); if (!other) return res.status(400).json({ error: 'uid' });
+  const reason = String((req.body || {}).reason || '').slice(0, 300);
+  await pool.query("INSERT INTO reports(reporter_id, kind, target_id, reason) VALUES ($1,'user',$2,$3)", [u.id, other, reason]);
+  res.json({ ok: true });
+});
+
+app.post('/api/block/:uid', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10); if (!other || other === u.id) return res.status(400).json({ error: 'uid' });
+  await pool.query("INSERT INTO blocks(blocker_id, blocked_id) SELECT $1,$2 WHERE NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=$2)", [u.id, other]);
+  res.json({ ok: true });
+});
+
+app.post('/api/block/:uid/remove', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10); if (!other) return res.status(400).json({ error: 'uid' });
+  await pool.query("DELETE FROM blocks WHERE blocker_id=$1 AND blocked_id=$2", [u.id, other]);
+  res.json({ ok: true });
+});
+
+app.get('/api/me/blocks', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const q = await pool.query("SELECT blocked_id FROM blocks WHERE blocker_id=$1", [u.id]);
+  res.json(q.rows.map(r => r.blocked_id));
 });
 
 /* ---------- рассылки ---------- */
@@ -937,7 +977,7 @@ app.post('/api/track', async (req, res) => {
 
 /* ---------- админ: аналитика ---------- */
 app.get('/api/admin/overview', adminOnly, async (req, res) => {
-  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged, pendVerif, verifTotal] = await Promise.all([
+  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged, pendVerif, verifTotal, openRep] = await Promise.all([
     pool.query("SELECT count(*)::int n FROM users"),
     pool.query("SELECT count(*)::int n FROM users WHERE last_seen > now() - interval '5 minutes'"),
     pool.query("SELECT count(*)::int n FROM users WHERE created_at >= date_trunc('day', now())"),
@@ -946,13 +986,15 @@ app.get('/api/admin/overview', adminOnly, async (req, res) => {
     pool.query("SELECT count(*)::int n FROM broadcasts WHERE created_at >= date_trunc('day', now())"),
     pool.query("SELECT count(*)::int n FROM messages WHERE flagged=true"),
     pool.query("SELECT count(*)::int n FROM users WHERE verif_status='pending'"),
-    pool.query("SELECT count(*)::int n FROM users WHERE verified=true")
+    pool.query("SELECT count(*)::int n FROM users WHERE verified=true"),
+    pool.query("SELECT count(*)::int n FROM reports WHERE status='open'")
   ]);
   res.json({
     users: usr.rows[0].n, online: online.rows[0].n, newToday: newToday.rows[0].n,
     sessionsToday: sessToday.rows[0].n, messagesToday: msgToday.rows[0].n,
     broadcastsToday: bcToday.rows[0].n, flaggedMessages: flagged.rows[0].n,
-    pendingVerif: pendVerif.rows[0].n, verifiedTotal: verifTotal.rows[0].n
+    pendingVerif: pendVerif.rows[0].n, verifiedTotal: verifTotal.rows[0].n,
+    openReports: openRep.rows[0].n
   });
 });
 
@@ -999,6 +1041,22 @@ app.post('/api/admin/verifications/:id/approve', adminOnly, async (req, res) => 
 app.post('/api/admin/verifications/:id/reject', adminOnly, async (req, res) => {
   await pool.query(
     "UPDATE users SET verified=false, verif_status='rejected', verif_photo=NULL WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
+});
+
+/* ---------- админ: жалобы ---------- */
+app.get('/api/admin/reports', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT r.id, r.kind, r.target_id, r.reason, r.created_at, rep.login AS reporter_login, " +
+    "CASE WHEN r.kind='user' THEN (SELECT login FROM users WHERE id=r.target_id) ELSE NULL END AS target_login, " +
+    "CASE WHEN r.kind='ad'   THEN (SELECT substr(description,1,140) FROM ads WHERE id=r.target_id) ELSE NULL END AS ad_text, " +
+    "CASE WHEN r.kind='ad'   THEN (SELECT user_id FROM ads WHERE id=r.target_id) ELSE r.target_id END AS author_id " +
+    "FROM reports r LEFT JOIN users rep ON rep.id=r.reporter_id WHERE r.status='open' ORDER BY r.id DESC LIMIT 200");
+  res.json(q.rows);
+});
+
+app.post('/api/admin/reports/:id/done', adminOnly, async (req, res) => {
+  await pool.query("UPDATE reports SET status='done' WHERE id=$1", [req.params.id]);
   res.json({ ok: true });
 });
 
