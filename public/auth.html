@@ -140,10 +140,10 @@ $('#formReg').addEventListener('submit', async e => {
   const body = {
     login: $('#rLogin').value.trim(), password: $('#rPass').value, gender: g,
     name: $('#rName').value.trim(), age: $('#rAge').value, city: $('#rCity').value.trim(),
-    email: $('#rEmail').value.trim()
+    email: $('#rEmail').value.trim(), ref: localStorage.getItem('smp_ref') || ''
   };
   const r = await fetch('/api/auth/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  if (r.ok) { location.href = '/cabinet.html'; return; }
+  if (r.ok) { localStorage.removeItem('smp_ref'); location.href = '/cabinet.html'; return; }
   const d = await r.json().catch(() => ({}));
   const map = { login:'Логин: латиница/цифры, 3–20 символов', password:'Пароль слишком короткий (мин. 5)', gender:'Выберите пол', email:'Укажите корректный e-mail', email_taken:'Эта почта уже используется', exists:'Такой логин уже занят' };
   $('#rErr').textContent = map[d.error] || 'Не удалось зарегистрироваться';
