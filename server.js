@@ -12,7 +12,7 @@ app.use(express.json({ limit: '8mb' }));
 app.get('/health', (req, res) => res.status(200).send('ok'));
 
 // ── SEO: город-страницы, sitemap, robots ──
-const BASE = (process.env.PUBLIC_URL || 'https://sponsormp.mooo.com').replace(/\/+$/, '');
+const BASE = (process.env.PUBLIC_URL || 'https://sponsor-ld48.onrender.com').replace(/\/+$/, '');
 const CITY_PAGES = {
   'moskva':'Москва','sankt-peterburg':'Санкт-Петербург','novosibirsk':'Новосибирск',
   'ekaterinburg':'Екатеринбург','kazan':'Казань','nizhniy-novgorod':'Нижний Новгород',
