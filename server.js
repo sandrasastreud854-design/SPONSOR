@@ -849,6 +849,17 @@ app.get('/api/chats', async (req, res) => {
   res.json(out);
 });
 
+// статус «печатает» — в памяти (ключ "fromId:toId" → время мс)
+const typingMap = new Map();
+
+app.post('/api/chats/:uid/typing', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const other = parseInt(req.params.uid, 10);
+  if (!other) return res.status(400).json({ error: 'uid' });
+  typingMap.set(u.id + ':' + other, Date.now());
+  res.json({ ok: true });
+});
+
 app.get('/api/chats/:uid', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const other = parseInt(req.params.uid, 10);
@@ -859,7 +870,12 @@ app.get('/api/chats/:uid', async (req, res) => {
     "WHERE ((from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)) AND id > $3 ORDER BY id ASC LIMIT 300",
     [u.id, other, after]);
   await pool.query("UPDATE messages SET read_at=now() WHERE to_id=$1 AND from_id=$2 AND read_at IS NULL", [u.id, other]);
-  res.json(q.rows.map(m => ({ id: m.id, body: m.body, photo: m.photo || '', mine: m.from_id === u.id, at: m.created_at })));
+  const rr = await pool.query("SELECT COALESCE(MAX(id),0) m FROM messages WHERE from_id=$1 AND to_id=$2 AND read_at IS NOT NULL", [u.id, other]);
+  const typing = (typingMap.get(other + ':' + u.id) || 0) > Date.now() - 6000;
+  res.json({
+    messages: q.rows.map(m => ({ id: m.id, body: m.body, photo: m.photo || '', mine: m.from_id === u.id, at: m.created_at })),
+    readUpTo: rr.rows[0].m, typing
+  });
 });
 
 app.post('/api/chats/:uid', async (req, res) => {
