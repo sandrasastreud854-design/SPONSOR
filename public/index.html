@@ -461,10 +461,11 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
   <p class="seo-text">SponsorMP — доска объявлений знакомств и встреч за МП (материальную поддержку). Здесь можно подать объявление и познакомиться напрямую: знакомства в Москве и Санкт-Петербурге, встречи за МП по всей России. Хочешь встретиться или познакомиться — размести анкету, пройди модерацию, и она появится в ленте и в нашем Telegram-канале. МСК и Питер, объявления знакомств, встречи на основе МП.</p>
   <div class="foot-links">
     <a href="#how">Как это работает</a>
+    <a href="/pravila.html">Правила и безопасность</a>
     <a class="foot-support hide" id="footSupport" href="#" target="_blank" rel="noopener">Поддержка</a>
     <a class="foot-channel hide" id="footChannel" href="#" target="_blank" rel="noopener" data-track="open_channel">Наш Telegram-канал</a>
   </div>
-  <div>© 2027 SponsorMP · Размещая объявление, вы принимаете правила сервиса</div>
+  <div>© 2027 SponsorMP · Размещая объявление, вы принимаете <a href="/pravila.html">правила сервиса</a></div>
   <div class="foot-safe">Будьте осторожны: не переводите деньги и предоплату до личной встречи. Администрация не участвует в договорённостях между пользователями.</div>
 </footer>
 
@@ -498,6 +499,8 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 </div>
 
 <script>
+// реферальная ссылка: ?ref=ID → запоминаем, чтобы учесть при регистрации
+try{ const _r=new URLSearchParams(location.search).get('ref'); if(_r&&/^\d+$/.test(_r)) localStorage.setItem('smp_ref',_r); }catch(e){}
 let ads = [];
 let activeFilter = 'all';
 const feed = document.getElementById('feed');
