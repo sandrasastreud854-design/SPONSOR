@@ -259,6 +259,12 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 .app-strip .go{flex:none;padding:7px 13px;border:none;border-radius:9px;background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;font-weight:800;font-size:12.5px;cursor:pointer}
 .app-strip .x{flex:none;background:none;border:none;color:#8A7E6C;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}
 @media(max-width:560px){.app-strip.show{display:flex}}
+.pager{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;max-width:1200px;margin:6px auto 0;padding:0 16px}
+.pager button{min-width:38px;height:38px;padding:0 10px;border:1px solid #352B20;background:#1B160F;color:#EDE6DB;border-radius:9px;font-size:14px;cursor:pointer;font-family:inherit}
+.pager button:hover:not(:disabled){border-color:#C9A24B}
+.pager button.cur{background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;border-color:transparent;font-weight:800}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager .dots{color:#8A7E6C;padding:0 2px}
 </style>
 </head>
 <body>
@@ -401,6 +407,7 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 </div>
 
 <main class="feed" id="feed"></main>
+<nav class="pager" id="pager"></nav>
 
 <section class="how" id="how">
   <h2 class="how-title">Как это работает</h2>
@@ -509,6 +516,17 @@ function cardHTML(a){
   </article>`;
 }
 
+let feedPage=1; const PER=10;
+function buildPager(el, total, page, per, onGo){
+  const pages=Math.ceil(total/per);
+  if(pages<=1){ el.innerHTML=''; return; }
+  let h=`<button ${page<=1?'disabled':''} data-p="${page-1}">‹</button>`;
+  const set=new Set([1,pages,page,page-1,page+1]); let prev=0;
+  for(let p=1;p<=pages;p++){ if(set.has(p)&&p>=1&&p<=pages){ if(p-prev>1) h+='<span class="dots">…</span>'; h+=`<button class="${p===page?'cur':''}" data-p="${p}">${p}</button>`; prev=p; } }
+  h+=`<button ${page>=pages?'disabled':''} data-p="${page+1}">›</button>`;
+  el.innerHTML=h;
+  el.querySelectorAll('button[data-p]').forEach(b=>b.onclick=()=>{ const p=+b.dataset.p; if(p>=1&&p<=pages&&p!==page) onGo(p); });
+}
 function render(){
   const q=document.getElementById('search').value.toLowerCase().trim();
   const city=document.getElementById('city').value;
@@ -517,20 +535,24 @@ function render(){
     (!city||a.city===city)&&
     (!q||(a.name+' '+a.desc+' '+a.city).toLowerCase().includes(q))
   );
-  feed.innerHTML = rows.length ? rows.map(cardHTML).join('')
+  const pages=Math.max(1,Math.ceil(rows.length/PER));
+  if(feedPage>pages) feedPage=pages; if(feedPage<1) feedPage=1;
+  const slice=rows.slice((feedPage-1)*PER, feedPage*PER);
+  feed.innerHTML = rows.length ? slice.map(cardHTML).join('')
     : '<div class="empty">По вашему запросу анкет пока нет.</div>';
+  buildPager(document.getElementById('pager'), rows.length, feedPage, PER, p=>{ feedPage=p; render(); window.scrollTo({top:0,behavior:'smooth'}); });
   const base = 2000 + ((new Date().getDate()*37 + new Date().getMonth()*120) % 600);
   document.getElementById('statAll').textContent=(base+ads.length).toLocaleString('ru-RU');
 }
 
 function setFilter(f){
-  activeFilter=f;
+  activeFilter=f; feedPage=1;
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.f===f));
   render();
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setFilter(t.dataset.f));
-document.getElementById('search').oninput=render;
-document.getElementById('city').onchange=render;
+document.getElementById('search').oninput=()=>{ feedPage=1; render(); };
+document.getElementById('city').onchange=()=>{ feedPage=1; render(); };
 
 /* ===== Боковое меню (drawer) ===== */
 const drawer=document.getElementById('drawer'), drawerOv=document.getElementById('drawerOv');
@@ -541,7 +563,7 @@ document.getElementById('drawerClose').onclick=closeDrawer;
 drawerOv.onclick=closeDrawer;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
 drawer.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{setFilter(b.dataset.f);window.scrollTo({top:0,behavior:'smooth'});closeDrawer();});
-drawer.querySelectorAll('[data-city]').forEach(b=>b.onclick=()=>{document.getElementById('city').value=b.dataset.city;render();window.scrollTo({top:0,behavior:'smooth'});closeDrawer();});
+drawer.querySelectorAll('[data-city]').forEach(b=>b.onclick=()=>{document.getElementById('city').value=b.dataset.city;feedPage=1;render();window.scrollTo({top:0,behavior:'smooth'});closeDrawer();});
 drawer.querySelectorAll('[data-close]').forEach(a=>a.addEventListener('click',closeDrawer));
 document.getElementById('navFeed').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});};
 
