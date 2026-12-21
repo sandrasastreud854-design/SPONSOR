@@ -15,6 +15,21 @@ if (PUSH_ON) {
   try { webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@sponsormp.app', VAPID_PUBLIC, VAPID_PRIVATE); }
   catch (e) { console.error('VAPID setup failed:', e.message); }
 }
+// ── VIP (оплата криптой, ручное подтверждение) ──
+const VIP_WALLET = (process.env.VIP_WALLET || 'TEeXUvg9ojaokf9PoQgmWSK16WwzZra1JY').trim();
+const VIP_AMOUNT = process.env.VIP_AMOUNT || '3 USDT';
+const VIP_NETWORK = process.env.VIP_NETWORK || 'USDT · TRON (TRC-20)';
+const VIP_DAYS = parseInt(process.env.VIP_DAYS, 10) || 7;
+let qrcode = null; try { qrcode = require('qrcode'); } catch (e) {}
+let _vipQr = null;
+async function vipQr() {
+  if (_vipQr !== null) return _vipQr;
+  if (!qrcode) { _vipQr = ''; return _vipQr; }
+  try { _vipQr = await qrcode.toDataURL(VIP_WALLET, { width: 240, margin: 1, color: { dark: '#1a1611', light: '#ffffff' } }); }
+  catch (e) { _vipQr = ''; }
+  return _vipQr;
+}
+
 async function sendPush(userId, payload) {
   if (!PUSH_ON || !userId) return;
   let subs;
@@ -286,9 +301,9 @@ app.get('/api/ads', async (req, res) => {
   const q = await pool.query(
     "SELECT a.id, a.gender, a.name, a.age, a.city, a.description, a.telegram, a.clicks, " +
     "COALESCE(jsonb_array_length(a.photos),0) AS nphotos, a.budget, a.is_demo, a.created_at, " +
-    "COALESCE(u.verified,false) AS verified " +
+    "COALESCE(u.verified,false) AS verified, (a.vip_until IS NOT NULL AND a.vip_until > now()) AS vip " +
     "FROM ads a LEFT JOIN users u ON u.id = a.user_id " +
-    "WHERE a.status = 'approved' ORDER BY COALESCE(a.bumped_at, a.created_at) DESC LIMIT 300"
+    "WHERE a.status = 'approved' ORDER BY (a.vip_until IS NOT NULL AND a.vip_until > now()) DESC, COALESCE(a.bumped_at, a.created_at) DESC LIMIT 300"
   );
   res.json(q.rows);
 });
@@ -763,7 +778,7 @@ app.get('/api/me/ads', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query(
     "SELECT id, gender, name, age, city, description, status, clicks, tg_clicks, " +
-    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, created_at, bumped_at " +
+    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, created_at, bumped_at, vip_until " +
     "FROM ads WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [u.id]);
   res.json(q.rows);
 });
@@ -1021,6 +1036,25 @@ app.post('/api/push/unsubscribe', async (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------- VIP ---------- */
+app.get('/api/vip/info', async (req, res) => {
+  res.json({ wallet: VIP_WALLET, amount: VIP_AMOUNT, network: VIP_NETWORK, days: VIP_DAYS, qr: await vipQr() });
+});
+
+app.post('/api/ads/:id/vip-request', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  const txid = String((req.body || {}).txid || '').trim().slice(0, 120);
+  if (txid.length < 10) return res.status(400).json({ error: 'txid' });
+  const q = await pool.query("SELECT status FROM ads WHERE id=$1 AND user_id=$2", [id, u.id]);
+  if (!q.rows.length) return res.status(404).json({ error: 'not_found' });
+  if (q.rows[0].status !== 'approved') return res.status(400).json({ error: 'not_approved' });
+  const dup = await pool.query("SELECT 1 FROM vip_requests WHERE ad_id=$1 AND status='open' LIMIT 1", [id]);
+  if (dup.rows.length) return res.status(409).json({ error: 'pending' });
+  await pool.query("INSERT INTO vip_requests(ad_id, user_id, txid) VALUES ($1,$2,$3)", [id, u.id, txid]);
+  res.json({ ok: true });
+});
+
 /* ---------- рассылки ---------- */
 app.post('/api/broadcasts', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
@@ -1062,7 +1096,7 @@ app.post('/api/track', async (req, res) => {
 
 /* ---------- админ: аналитика ---------- */
 app.get('/api/admin/overview', adminOnly, async (req, res) => {
-  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged, pendVerif, verifTotal, openRep] = await Promise.all([
+  const [usr, online, newToday, sessToday, msgToday, bcToday, flagged, pendVerif, verifTotal, openRep, openVipR] = await Promise.all([
     pool.query("SELECT count(*)::int n FROM users"),
     pool.query("SELECT count(*)::int n FROM users WHERE last_seen > now() - interval '5 minutes'"),
     pool.query("SELECT count(*)::int n FROM users WHERE created_at >= date_trunc('day', now())"),
@@ -1072,14 +1106,15 @@ app.get('/api/admin/overview', adminOnly, async (req, res) => {
     pool.query("SELECT count(*)::int n FROM messages WHERE flagged=true"),
     pool.query("SELECT count(*)::int n FROM users WHERE verif_status='pending'"),
     pool.query("SELECT count(*)::int n FROM users WHERE verified=true"),
-    pool.query("SELECT count(*)::int n FROM reports WHERE status='open'")
+    pool.query("SELECT count(*)::int n FROM reports WHERE status='open'"),
+    pool.query("SELECT count(*)::int n FROM vip_requests WHERE status='open'")
   ]);
   res.json({
     users: usr.rows[0].n, online: online.rows[0].n, newToday: newToday.rows[0].n,
     sessionsToday: sessToday.rows[0].n, messagesToday: msgToday.rows[0].n,
     broadcastsToday: bcToday.rows[0].n, flaggedMessages: flagged.rows[0].n,
     pendingVerif: pendVerif.rows[0].n, verifiedTotal: verifTotal.rows[0].n,
-    openReports: openRep.rows[0].n
+    openReports: openRep.rows[0].n, openVip: openVipR.rows[0].n
   });
 });
 
@@ -1142,6 +1177,34 @@ app.get('/api/admin/reports', adminOnly, async (req, res) => {
 
 app.post('/api/admin/reports/:id/done', adminOnly, async (req, res) => {
   await pool.query("UPDATE reports SET status='done' WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/vip', adminOnly, async (req, res) => {
+  const q = await pool.query(
+    "SELECT v.id, v.ad_id, v.txid, v.created_at, u.login, u.name, a.name AS ad_name, a.city, a.vip_until " +
+    "FROM vip_requests v JOIN users u ON u.id=v.user_id JOIN ads a ON a.id=v.ad_id " +
+    "WHERE v.status='open' ORDER BY v.id DESC LIMIT 200");
+  res.json(q.rows);
+});
+
+app.post('/api/admin/vip/:id/approve', adminOnly, async (req, res) => {
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  const v = await pool.query("SELECT ad_id FROM vip_requests WHERE id=$1 AND status='open'", [id]);
+  if (!v.rows.length) return res.status(404).json({ error: 'not_found' });
+  const adId = v.rows[0].ad_id;
+  await pool.query(
+    "UPDATE ads SET vip_until = GREATEST(COALESCE(vip_until, now()), now()) + ($2 || ' days')::interval, bumped_at = now() WHERE id=$1",
+    [adId, String(VIP_DAYS)]);
+  await pool.query("UPDATE vip_requests SET status='done' WHERE id=$1", [id]);
+  const owner = await pool.query("SELECT user_id FROM ads WHERE id=$1", [adId]);
+  if (owner.rows.length) sendPush(owner.rows[0].user_id, { title: 'VIP активирован ⭐', body: 'Ваша анкета выделена и поднята в топ', url: '/cabinet.html', tag: 'vip-ok' }).catch(() => {});
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/vip/:id/reject', adminOnly, async (req, res) => {
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  await pool.query("UPDATE vip_requests SET status='rejected' WHERE id=$1 AND status='open'", [id]);
   res.json({ ok: true });
 });
 
