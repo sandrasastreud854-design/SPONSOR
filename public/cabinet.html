@@ -93,6 +93,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bump.go{background:var(--gold);color:#1a1611}
 .bump.go:hover{filter:brightness(1.07)}
 .bump[disabled]{cursor:default;opacity:.85}
+.bump.vip-btn{background:linear-gradient(135deg,#E9C877,#C9A24B);color:#1a1611}
+.bump.vip-btn:hover{filter:brightness(1.07)}
+.card.isvip{border-color:var(--gold);box-shadow:0 0 0 1px rgba(201,162,75,.3)}
 .thead{position:relative}
 .chat-menu-btn{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0 6px;flex:none;line-height:1}
 .chat-menu{position:absolute;top:46px;right:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -264,6 +267,28 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 <!-- Модалка профиля -->
 <div id="profModal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
   <div id="profCard" style="background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:380px;width:100%;overflow:hidden;max-height:90vh;overflow-y:auto"></div>
+</div>
+
+<div id="vipModal" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(10,8,5,.75);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card);border:1px solid var(--gold);border-radius:18px;max-width:400px;width:100%;max-height:92vh;overflow-y:auto;padding:22px">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><div style="font-size:20px;font-weight:700">★ VIP-анкета</div><button onclick="closeVip()" style="margin-left:auto;background:none;border:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer">&times;</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:14px" id="vipLead">Выделение золотом + закрепление в топе ленты.</div>
+    <ol style="margin:0 0 14px 18px;font-size:14px;line-height:1.7;color:var(--text)">
+      <li>Отправьте <b id="vipAmount">—</b> (<span id="vipNet">—</span>) на адрес ниже.</li>
+      <li>Скопируйте <b>хэш транзакции</b> из кошелька.</li>
+      <li>Вставьте его сюда — мы подтвердим и включим VIP.</li>
+    </ol>
+    <div id="vipQrBox" style="text-align:center;margin-bottom:10px"></div>
+    <label class="muted" style="font-size:12px">Адрес кошелька</label>
+    <div style="display:flex;gap:8px;margin:4px 0 14px">
+      <input id="vipWallet" readonly style="flex:1;min-width:0;background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--text);font:inherit;font-size:13px">
+      <button class="btn" id="vipCopy" type="button">Копир.</button>
+    </div>
+    <label class="muted" style="font-size:12px">Хэш транзакции (TXID)</label>
+    <input id="vipTxid" placeholder="Вставьте TXID после оплаты" style="width:100%;background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--text);font:inherit;font-size:13px;margin:4px 0 6px">
+    <div id="vipErr" style="color:var(--rej);font-size:13px;min-height:18px"></div>
+    <button class="btn" id="vipSend" style="width:100%;background:linear-gradient(135deg,#E9C877,#C9A24B);color:#1a1611;font-weight:700;padding:12px">Отправить заявку</button>
+  </div>
 </div>
 
 <script>
@@ -729,18 +754,22 @@ async function loadAds(){
   if(!Array.isArray(list)||!list.length){ box.innerHTML='<div class="muted">У вас пока нет объявлений.</div>'; return; }
   const COOL=4*3600*1000;
   box.innerHTML=list.map(a=>{const s=STS[a.status]||[a.status,''];
-    let bump='';
+    let bump='', vip='', vipTag='';
     if(a.status==='approved'){
       const left=a.bumped_at?COOL-(Date.now()-new Date(a.bumped_at).getTime()):0;
       bump=left>0
         ? `<button class="bump" disabled>⬆ Поднять можно через ${fmtLeft(left)}</button>`
         : `<button class="bump go" onclick="bumpAd(${a.id})">⬆ Поднять в топ</button>`;
+      const vipActive=a.vip_until && new Date(a.vip_until)>new Date();
+      if(vipActive) vipTag=`<span class="status" style="background:rgba(201,162,75,.18);color:var(--gold);border:1px solid var(--gold)">★ VIP до ${new Date(a.vip_until).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})}</span>`;
+      vip=`<button class="bump vip-btn" onclick="openVip(${a.id})">★ ${vipActive?'Продлить VIP':'Поднять в VIP'}</button>`;
     }
-    return `<div class="card" style="margin-bottom:10px">
-     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
-       <b>${esc(a.name)}, ${a.age} · ${esc(a.city)}</b><span class="status ${s[1]}">${s[0]}</span>
+    return `<div class="card${a.vip_until&&new Date(a.vip_until)>new Date()?' isvip':''}" style="margin-bottom:10px">
+     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+       <b>${esc(a.name)}, ${a.age} · ${esc(a.city)}</b><span class="status ${s[1]}">${s[0]}</span>${vipTag}
        <span class="muted" style="margin-left:auto;font-size:12.5px">👁 ${a.clicks||0} · TG ${a.tg_clicks||0}</span></div>
-     <div class="muted" style="white-space:pre-wrap">${esc(a.description)}</div>${bump}</div>`;}).join('');
+     <div class="muted" style="white-space:pre-wrap">${esc(a.description)}</div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">${bump}${vip}</div></div>`;}).join('');
 }
 function fmtLeft(ms){const m=Math.ceil(ms/60000);if(m<60)return m+' мин';const h=Math.floor(m/60),mm=m%60;return h+' ч'+(mm?' '+mm+' мин':'');}
 async function bumpAd(id){
@@ -750,6 +779,38 @@ async function bumpAd(id){
   else if(r.status===429){ alert('Поднимать анкету можно раз в 4 часа.\nОсталось: '+fmtLeft((d.wait||0)*1000)); }
   else alert('Не удалось поднять анкету. Попробуйте позже.');
 }
+
+// ── VIP ──
+let vipAdId=null, vipInfoCache=null;
+async function openVip(id){
+  vipAdId=id; $('#vipErr').textContent=''; $('#vipTxid').value='';
+  $('#vipModal').style.display='flex';
+  if(!vipInfoCache){ try{ vipInfoCache=await (await fetch('/api/vip/info')).json(); }catch(e){ vipInfoCache={}; } }
+  const i=vipInfoCache||{};
+  $('#vipAmount').textContent=i.amount||'—';
+  $('#vipNet').textContent=i.network||'';
+  $('#vipWallet').value=i.wallet||'';
+  $('#vipQrBox').innerHTML = i.qr ? `<img src="${i.qr}" width="200" height="200" style="border-radius:12px" alt="QR адреса">` : '';
+}
+function closeVip(){ $('#vipModal').style.display='none'; vipAdId=null; }
+$('#vipModal').addEventListener('click',e=>{ if(e.target===$('#vipModal')) closeVip(); });
+$('#vipCopy').onclick=()=>{
+  const w=$('#vipWallet'), b=$('#vipCopy');
+  const done=()=>{ b.textContent='✓'; setTimeout(()=>b.textContent='Копир.',1200); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(w.value).then(done).catch(()=>{w.select();document.execCommand('copy');done();});
+  else { w.select(); document.execCommand('copy'); done(); }
+};
+$('#vipSend').onclick=async()=>{
+  const txid=$('#vipTxid').value.trim();
+  if(txid.length<10){ $('#vipErr').textContent='Вставьте корректный хэш транзакции (TXID)'; return; }
+  $('#vipSend').disabled=true;
+  const r=await fetch('/api/ads/'+vipAdId+'/vip-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({txid})});
+  $('#vipSend').disabled=false;
+  let d={}; try{d=await r.json()}catch(e){}
+  if(r.ok&&d.ok){ closeVip(); alert('✅ Заявка отправлена! Как увидим оплату — включим VIP (обычно в течение дня).'); loadAds(); }
+  else if(r.status===409){ $('#vipErr').textContent='По этой анкете уже есть заявка на рассмотрении.'; }
+  else { $('#vipErr').textContent='Не удалось отправить заявку. Проверьте хэш и попробуйте снова.'; }
+};
 
 /* ---- выход ---- */
 $('#logout').onclick=async()=>{ await fetch('/api/auth/logout',{method:'POST'}); location.href='/'; };
