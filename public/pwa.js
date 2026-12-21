@@ -3,12 +3,23 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
 
+// Трекинг событий (считаем клики по «Установить» и запуски в режиме приложения)
+function __track(kind){
+  try{
+    const payload = JSON.stringify({ kind: kind });
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/track', new Blob([payload], { type: 'application/json' }));
+    else fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+  }catch(e){}
+}
+
 // Установка приложения
 let __deferred = null;
 const __standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (__standalone) __track('app_open'); // приложение открыто с рабочего стола (iOS + Android)
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); __deferred = e; });
 window.addEventListener('appinstalled', () => {
+  __track('app_installed'); // Android: приложение реально установлено
   const b = document.getElementById('installBtn'); if (b) b.style.display = 'none';
   try { localStorage.setItem('smp_install_dismissed', '1'); } catch (e) {}
 });
@@ -17,6 +28,7 @@ function __isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (na
 
 // Единая точка установки: нативный промпт (Android) или инструкция (iOS/прочее)
 async function __doInstall() {
+  __track('install_click'); // клик по «Установить» (любая кнопка/плашка/окошко)
   if (__deferred) { __deferred.prompt(); await __deferred.userChoice; __deferred = null; return; }
   __installHelp();
 }
