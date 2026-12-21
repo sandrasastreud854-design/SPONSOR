@@ -8,7 +8,7 @@
 <meta property="og:title" content="SponsorMP — знакомства и встречи за МП">
 <meta property="og:description" content="Объявления знакомств и встреч за материальную поддержку в Москве, Питере и по всей России. Подай анкету — познакомься напрямую.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://sponsor-ld48.onrender.com/">
+<meta property="og:url" content="https://sponsormp.mooo.com/">
 <meta property="og:image" content="https://sponsormp.mooo.com/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="SponsorMP — знакомства и встречи за МП">
 <meta name="twitter:description" content="Объявления знакомств и встреч за МП в Москве, Питере и по всей России.">
 <meta name="twitter:image" content="https://sponsormp.mooo.com/img/og.jpg">
-<link rel="canonical" href="https://sponsor-ld48.onrender.com/">
+<link rel="canonical" href="https://sponsormp.mooo.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#15110D">
@@ -494,7 +494,9 @@ function cardHTML(a){
     <div class="c-top">
       <div class="ava ${a.g}">${a.name[0]||'?'}</div>
       <div>
-        <div class="c-name">${a.name}, ${a.age} ${VB(a.ver)}${a.demo?' <span style="font-size:11px;font-weight:700;color:var(--gold);background:rgba(201,162,75,.15);padding:2px 7px;border-radius:10px;vertical-align:middle">Пример</span>':''}</div>
+        ${a.demo
+          ? `<div class="c-name">${a.name}, ${a.age} ${VB(a.ver)} <span style="font-size:11px;font-weight:700;color:var(--gold);background:rgba(201,162,75,.15);padding:2px 7px;border-radius:10px;vertical-align:middle">Пример</span></div>`
+          : `<a href="/ad/${a.id}" class="cl" style="color:inherit;text-decoration:none"><div class="c-name">${a.name}, ${a.age} ${VB(a.ver)}</div></a>`}
         <div class="c-meta">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.6-7-11a7 7 0 1114 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           ${a.city}
@@ -571,6 +573,9 @@ document.getElementById('navFeed').onclick=e=>{e.preventDefault();window.scrollT
 feed.addEventListener('click',e=>{
   const tg=e.target.closest('.tg');
   if(tg){ const id=tg.dataset.id; if(id) try{ navigator.sendBeacon('/api/ads/'+id+'/click'); }catch(_){}; return; }
+  // ссылка на страницу анкеты: обычный клик → модалка, Ctrl/Cmd/средняя кнопка → открыть страницу
+  const lnk=e.target.closest('a.cl');
+  if(lnk && e.button===0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) e.preventDefault();
   const card=e.target.closest('.card');
   if(card && card.dataset.id) openAd(card.dataset.id);
 });
@@ -629,6 +634,7 @@ async function loadAds(){
     ads=d.map(a=>({id:a.id,g:a.gender,name:a.name,age:a.age,city:a.city,tg:a.telegram,desc:a.description,np:a.nphotos||0,budget:a.budget||'',demo:!!a.is_demo,ver:!!a.verified,time:timeAgo(a.created_at)}));
   }catch(e){ ads=[]; }
   render();
+  if(window.__PREAD__){ openAd(window.__PREAD__); }
 }
 try{ navigator.sendBeacon('/api/visit'); }catch(e){}
 if(window.__PRECITY__){const _c=document.getElementById('city');if(_c)_c.value=window.__PRECITY__;}
