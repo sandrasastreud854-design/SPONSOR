@@ -87,6 +87,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bubble.me{background:var(--gold);color:var(--bg);align-self:flex-end;border-bottom-right-radius:4px}
 .tick{font-size:11px;margin-left:7px;opacity:.65;vertical-align:-1px;font-weight:700}
 .tstatus{font-size:12px;color:var(--gold);font-weight:600;margin-top:1px}
+.tsub{font-size:12px;color:var(--muted);margin-top:1px}
+.tsub.on{color:var(--ok)}
+.bump{margin-top:9px;border:none;border-radius:9px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--card-2);color:var(--muted)}
+.bump.go{background:var(--gold);color:#1a1611}
+.bump.go:hover{filter:brightness(1.07)}
+.bump[disabled]{cursor:default;opacity:.85}
 .thead{position:relative}
 .chat-menu-btn{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0 6px;flex:none;line-height:1}
 .chat-menu{position:absolute;top:46px;right:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -139,6 +145,21 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
   <!-- ПРОФИЛЬ -->
   <section class="pane on" id="pane-profile">
     <h2>Мой профиль</h2>
+    <div class="card" id="pushCard" style="display:none;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:150px"><b>🔔 Уведомления</b><div class="muted" id="pushHint" style="font-size:13px;margin-top:2px">Сообщения и статус анкеты будут приходить на устройство</div></div>
+        <button class="btn" id="pushBtn">Включить</button>
+      </div>
+    </div>
+    <div class="card" id="refCard" style="margin-bottom:12px">
+      <b>🎁 Приглашайте друзей</b>
+      <div class="muted" style="font-size:13px;margin:4px 0 8px">Поделитесь ссылкой — уже приглашено: <b id="refCount">0</b></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="refLink" readonly style="flex:1;min-width:180px;background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--text);font:inherit">
+        <button class="btn" id="refCopy">Копировать</button>
+      </div>
+      <div id="refList" class="muted" style="font-size:12.5px;margin-top:8px"></div>
+    </div>
     <div id="profView"></div>
     <div class="card" id="profEdit" style="display:none">
       <div style="display:flex;gap:16px;align-items:center;margin-bottom:6px">
@@ -272,6 +293,24 @@ async function loadMe(){
   $('#who').textContent = '@'+ME.login;
   gender = ME.gender;
   renderProfileView();
+  loadReferrals();
+}
+async function loadReferrals(){
+  if(!ME) return;
+  const link=location.origin+'/?ref='+ME.id;
+  const el=$('#refLink'); if(el) el.value=link;
+  const copy=$('#refCopy');
+  if(copy) copy.onclick=()=>{
+    const done=()=>{ copy.textContent='Скопировано ✓'; setTimeout(()=>copy.textContent='Копировать',1500); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done).catch(()=>{el.select();document.execCommand('copy');done();});
+    else { el.select(); document.execCommand('copy'); done(); }
+  };
+  try{
+    const d=await (await fetch('/api/me/referrals')).json();
+    const cnt=$('#refCount'); if(cnt) cnt.textContent=d.count||0;
+    const box=$('#refList');
+    if(box) box.textContent = (d.users&&d.users.length) ? 'Последние: '+d.users.slice(0,8).map(u=>u.name).join(', ') : '';
+  }catch(e){}
 }
 /* режим просмотра своей анкеты */
 function renderProfileView(){
@@ -540,7 +579,7 @@ function openChat(uid,name){
   chatUid=uid; lastMsgId=0; shownIds=new Set(); pollBusy=false;
   $('#chatwrap').classList.add('show-thread');
   $('#thread').innerHTML=`
-    <div class="thead"><button class="back" id="chatBack">←</button><div style="min-width:0;flex:1"><b id="thName">${esc(name)}</b><div class="tstatus" id="tstatus" style="display:none">печатает…</div></div><button class="chat-menu-btn" id="chatMenuBtn" title="Ещё">⋮</button><div class="chat-menu" id="chatMenu" style="display:none"><button id="mReport">⚠ Пожаловаться</button><button id="mBlock">🚫 Заблокировать</button></div></div>
+    <div class="thead"><button class="back" id="chatBack">←</button><div style="min-width:0;flex:1"><b id="thName">${esc(name)}</b><div class="tstatus" id="tstatus" style="display:none">печатает…</div><div class="tsub" id="tsub"></div></div><button class="chat-menu-btn" id="chatMenuBtn" title="Ещё">⋮</button><div class="chat-menu" id="chatMenu" style="display:none"><button id="mReport">⚠ Пожаловаться</button><button id="mBlock">🚫 Заблокировать</button></div></div>
     <div class="msgs" id="msgs"></div>
     <div class="sendbar"><input type="file" id="chatFile" accept="image/*" style="display:none"><button class="btn ghost" id="chatAttach" title="Отправить фото" style="padding:0 13px;font-size:17px">📷</button><input id="chatInput" placeholder="Сообщение…" autocomplete="off"><button class="btn" id="chatSend">→</button></div>`;
   $('#chatBack').onclick=closeThread;
@@ -584,10 +623,30 @@ async function pollMsgs(scroll){
     if(typeof data.readUpTo==='number'){
       box.querySelectorAll('.bubble.me[data-id]').forEach(el=>{ const tk=el.querySelector('.tick'); if(tk) tk.textContent=(+el.dataset.id<=data.readUpTo)?'✓✓':'✓'; });
     }
-    // индикатор «печатает»
+    // индикатор «печатает» + статус «в сети / был(а) в сети»
     const ts=$('#tstatus'); if(ts) ts.style.display=data.typing?'block':'none';
+    const tsub=$('#tsub');
+    if(tsub){
+      if(data.typing){ tsub.style.display='none'; }
+      else { tsub.textContent=seenText(data.online,data.lastSeen,data.gender); tsub.classList.toggle('on',!!data.online); tsub.style.display=tsub.textContent?'block':'none'; }
+    }
     if(added&&(scroll||box.scrollHeight-box.scrollTop-box.clientHeight<160)) box.scrollTop=box.scrollHeight;
   } finally { pollBusy=false; }
+}
+// текст статуса собеседника
+function seenText(online,lastSeen,gender){
+  if(online) return 'в сети';
+  if(!lastSeen) return '';
+  const was=gender==='m'?'был':'была';
+  const d=new Date(lastSeen), now=new Date(), sec=Math.floor((now-d)/1000);
+  if(sec<90) return was+' в сети только что';
+  if(sec<3600) return was+' в сети '+Math.floor(sec/60)+' мин назад';
+  const hm=d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  const sameDay=d.toDateString()===now.toDateString();
+  if(sameDay) return was+' в сети сегодня в '+hm;
+  const y=new Date(now); y.setDate(y.getDate()-1);
+  if(d.toDateString()===y.toDateString()) return was+' в сети вчера в '+hm;
+  return was+' в сети '+d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' в '+hm;
 }
 // просмотр фото прямо в чате (без новой вкладки)
 function openLightbox(src){
@@ -668,15 +727,76 @@ async function loadAds(){
   const list=await (await fetch('/api/me/ads')).json();
   const box=$('#myAds');
   if(!Array.isArray(list)||!list.length){ box.innerHTML='<div class="muted">У вас пока нет объявлений.</div>'; return; }
-  box.innerHTML=list.map(a=>{const s=STS[a.status]||[a.status,''];return `<div class="card" style="margin-bottom:10px">
+  const COOL=4*3600*1000;
+  box.innerHTML=list.map(a=>{const s=STS[a.status]||[a.status,''];
+    let bump='';
+    if(a.status==='approved'){
+      const left=a.bumped_at?COOL-(Date.now()-new Date(a.bumped_at).getTime()):0;
+      bump=left>0
+        ? `<button class="bump" disabled>⬆ Поднять можно через ${fmtLeft(left)}</button>`
+        : `<button class="bump go" onclick="bumpAd(${a.id})">⬆ Поднять в топ</button>`;
+    }
+    return `<div class="card" style="margin-bottom:10px">
      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
        <b>${esc(a.name)}, ${a.age} · ${esc(a.city)}</b><span class="status ${s[1]}">${s[0]}</span>
        <span class="muted" style="margin-left:auto;font-size:12.5px">👁 ${a.clicks||0} · TG ${a.tg_clicks||0}</span></div>
-     <div class="muted" style="white-space:pre-wrap">${esc(a.description)}</div></div>`;}).join('');
+     <div class="muted" style="white-space:pre-wrap">${esc(a.description)}</div>${bump}</div>`;}).join('');
+}
+function fmtLeft(ms){const m=Math.ceil(ms/60000);if(m<60)return m+' мин';const h=Math.floor(m/60),mm=m%60;return h+' ч'+(mm?' '+mm+' мин':'');}
+async function bumpAd(id){
+  const r=await fetch('/api/ads/'+id+'/bump',{method:'POST'});
+  let d={}; try{d=await r.json()}catch(e){}
+  if(r.ok&&d.ok){ alert('✅ Анкета поднята в топ ленты!'); loadAds(); }
+  else if(r.status===429){ alert('Поднимать анкету можно раз в 4 часа.\nОсталось: '+fmtLeft((d.wait||0)*1000)); }
+  else alert('Не удалось поднять анкету. Попробуйте позже.');
 }
 
 /* ---- выход ---- */
 $('#logout').onclick=async()=>{ await fetch('/api/auth/logout',{method:'POST'}); location.href='/'; };
+
+// ── push-уведомления ──
+function b64ToU8(base64){
+  const pad='='.repeat((4-base64.length%4)%4);
+  const b=(base64+pad).replace(/-/g,'+').replace(/_/g,'/');
+  const raw=atob(b), arr=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++) arr[i]=raw.charCodeAt(i);
+  return arr;
+}
+async function initPush(){
+  const card=$('#pushCard'), btn=$('#pushBtn'), hint=$('#pushHint');
+  if(!card) return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)) return;
+  let cfg; try{ cfg=await (await fetch('/api/push/key')).json(); }catch(e){ return; }
+  if(!cfg.enabled||!cfg.key) return;
+  const reg=await navigator.serviceWorker.ready.catch(()=>null);
+  if(!reg) return;
+  card.style.display='block';
+  async function refresh(){
+    if(Notification.permission==='denied'){ btn.textContent='Заблокировано'; btn.disabled=true; btn.classList.remove('ghost'); hint.textContent='Уведомления отключены в настройках браузера'; return; }
+    const sub=await reg.pushManager.getSubscription();
+    if(sub){ btn.textContent='Выключить'; btn.classList.add('ghost'); hint.textContent='Уведомления включены — сообщения придут на устройство'; }
+    else { btn.textContent='Включить'; btn.classList.remove('ghost'); hint.textContent='Сообщения и статус анкеты будут приходить на устройство'; }
+  }
+  btn.onclick=async()=>{
+    btn.disabled=true;
+    try{
+      let sub=await reg.pushManager.getSubscription();
+      if(sub){
+        const ep=sub.endpoint; await sub.unsubscribe().catch(()=>{});
+        await fetch('/api/push/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:ep})}).catch(()=>{});
+      } else {
+        const perm=await Notification.requestPermission();
+        if(perm==='granted'){
+          sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(cfg.key)});
+          await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:sub.toJSON()})});
+        }
+      }
+    }catch(e){}
+    btn.disabled=false; refresh();
+  };
+  refresh();
+}
+initPush();
 
 loadMe();
 // фоновое обновление счётчика непрочитанных
