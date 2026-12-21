@@ -115,6 +115,7 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
       <a data-nav="overview" class="active"><span class="ic">📊</span>Обзор</a>
       <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
       <a data-nav="verif"><span class="ic">✅</span>Верификация<span class="pill" id="pillVerif">0</span></a>
+      <a data-nav="reports"><span class="ic">🚩</span>Жалобы<span class="pill" id="pillReports">0</span></a>
       <a data-nav="trends"><span class="ic">📊</span>Динамика</a>
       <a data-nav="chpost"><span class="ic">📢</span>Пост в канал</a>
       <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
@@ -148,6 +149,12 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
           <button class="chip" data-s="rejected">Отклонённые</button>
         </div>
         <div class="grid" id="queue"></div>
+      </div>
+
+      <!-- ЖАЛОБЫ -->
+      <div class="panel" id="panel-reports">
+        <div class="sub">Жалобы пользователей</div>
+        <div id="reportsBox"><div class="empty">Загрузка…</div></div>
       </div>
 
       <!-- ПОСТ В КАНАЛ -->
@@ -272,8 +279,8 @@ function fmtEta(sec){
 }
 
 /* ── навигация ── */
-const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',trends:'Динамика',chpost:'Пост в канал',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
-const PANEL={overview:'overview',moderation:'moderation',verif:'verif',trends:'trends',chpost:'chpost',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',reports:'Жалобы',trends:'Динамика',chpost:'Пост в канал',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',verif:'verif',reports:'reports',trends:'trends',chpost:'chpost',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
 function show(nav){
   currentNav=nav;
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
@@ -288,6 +295,7 @@ function reload(){
   if(nav==='overview'){ loadStats(); loadAccStats(); }
   else if(nav==='moderation'){ loadQueue(); loadStats(); }
   else if(nav==='verif'){ loadVerif(); }
+  else if(nav==='reports'){ loadReports(); }
   else if(nav==='trends'){ loadTrends(); }
   else if(nav==='chpost'){ initChpost(); }
   else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
@@ -306,6 +314,7 @@ async function loadBadges(){
     const pm=$('#pillMod'); pm.textContent=d.pending||0; pm.classList.toggle('on',(d.pending||0)>0);
     const pf=$('#pillFlag'); pf.textContent=d.flaggedMessages||0; pf.classList.toggle('on',(d.flaggedMessages||0)>0);
     const pv=$('#pillVerif'); if(pv){ pv.textContent=d.pendingVerif||0; pv.classList.toggle('on',(d.pendingVerif||0)>0); }
+    const pr=$('#pillReports'); if(pr){ pr.textContent=d.openReports||0; pr.classList.toggle('on',(d.openReports||0)>0); }
   }catch(e){}
 }
 
@@ -500,6 +509,30 @@ async function loadVerif(){
 }
 window.verifApprove=async id=>{ await api('/api/admin/verifications/'+id+'/approve',{method:'POST'}); loadVerif(); loadBadges(); };
 window.verifReject=async id=>{ if(confirm('Отклонить верификацию?')){ await api('/api/admin/verifications/'+id+'/reject',{method:'POST'}); loadVerif(); loadBadges(); } };
+
+/* ---- жалобы ---- */
+async function loadReports(){
+  const box=$('#reportsBox'); if(!box)return; box.innerHTML='<div class="empty">Загрузка…</div>';
+  try{
+    const list=await (await api('/api/admin/reports')).json();
+    box.innerHTML=!list.length?'<div class="empty">Жалоб нет</div>':
+      '<div class="grid">'+list.map(r=>`<div class="row">
+        <div class="main">
+          <div class="nm">${r.kind==='ad'?'🚩 На анкету':'🚩 На пользователя'} <span style="color:var(--muted);font-weight:400">#${r.id} · ${dt(r.created_at)}</span></div>
+          <div class="meta">От: ${r.reporter_login?('@'+esc(r.reporter_login)):'аноним'}${r.reason?' · причина: '+esc(r.reason):''}</div>
+          ${r.kind==='ad'
+            ? `<div class="meta" style="margin-top:6px">Анкета #${r.target_id}${r.ad_text?': «'+esc(r.ad_text)+'»':''}</div>`
+            : `<div class="meta" style="margin-top:6px">Пользователь: @${esc(r.target_login||('id'+r.target_id))}</div>`}
+        </div>
+        <div class="acts">
+          ${r.author_id?`<button class="btn btn-rej" onclick="reportBan(${r.author_id},${r.id})">Забанить</button>`:''}
+          <button class="btn" onclick="reportDone(${r.id})">Закрыть</button>
+        </div>
+      </div>`).join('')+'</div>';
+  }catch(e){ box.innerHTML='<div class="empty">Ошибка загрузки</div>'; }
+}
+window.reportDone=async id=>{ await api('/api/admin/reports/'+id+'/done',{method:'POST'}); loadReports(); loadBadges(); };
+window.reportBan=async(uid,rid)=>{ if(!confirm('Забанить пользователя и закрыть жалобу?'))return; await api('/api/admin/users/'+uid+'/ban',{method:'POST',body:JSON.stringify({ban:true})}); await api('/api/admin/reports/'+rid+'/done',{method:'POST'}); loadReports(); loadBadges(); };
 
 /* ---- пост в канал ---- */
 let cpPhoto=null;
