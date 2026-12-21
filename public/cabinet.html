@@ -100,6 +100,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
   .chatwrap.show-thread .thread{display:flex}
   .thead .back{display:block}
 }
+.pager{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin-top:16px}
+.pager button{min-width:38px;height:38px;padding:0 10px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:9px;font-size:14px;cursor:pointer;font-family:inherit}
+.pager button:hover:not(:disabled){border-color:var(--gold)}
+.pager button.cur{background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;border-color:transparent;font-weight:800}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager .dots{color:var(--muted);padding:0 2px}
 </style>
 </head>
 <body>
@@ -193,6 +199,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
       <div><input id="flCity" placeholder="Город (необязательно)"></div>
     </div>
     <div class="ulist" id="people"></div>
+    <nav class="pager" id="peoplePager"></nav>
   </section>
 
   <!-- КТО СМОТРЕЛ -->
@@ -415,18 +422,36 @@ document.querySelector('.tabbar').addEventListener('click',e=>{
 });
 
 /* ---- люди ---- */
+function buildPager(el, total, page, per, onGo){
+  const pages=Math.ceil(total/per);
+  if(pages<=1){ el.innerHTML=''; return; }
+  let h=`<button ${page<=1?'disabled':''} data-p="${page-1}">‹</button>`;
+  const set=new Set([1,pages,page,page-1,page+1]); let prev=0;
+  for(let p=1;p<=pages;p++){ if(set.has(p)&&p>=1&&p<=pages){ if(p-prev>1) h+='<span class="dots">…</span>'; h+=`<button class="${p===page?'cur':''}" data-p="${p}">${p}</button>`; prev=p; } }
+  h+=`<button ${page>=pages?'disabled':''} data-p="${page+1}">›</button>`;
+  el.innerHTML=h;
+  el.querySelectorAll('button[data-p]').forEach(b=>b.onclick=()=>{ const p=+b.dataset.p; if(p>=1&&p<=pages&&p!==page) onGo(p); });
+}
+let pplList=[], pplPage=1; const PPL_PER=10;
 async function loadPeople(){
   const g=$('#flGender').value, city=$('#flCity').value.trim();
   const qs=new URLSearchParams(); if(g)qs.set('gender',g); if(city)qs.set('city',city);
-  const list=await (await fetch('/api/users?'+qs)).json();
-  const box=$('#people');
-  if(!list.length){ box.innerHTML='<div class="muted">Никого не найдено.</div>'; return; }
-  box.innerHTML=list.map(u=>`<div class="ucard" data-uid="${u.id}" style="cursor:pointer">
+  pplList=await (await fetch('/api/users?'+qs)).json();
+  pplPage=1; renderPeople();
+}
+function renderPeople(){
+  const box=$('#people'), pager=$('#peoplePager');
+  if(!pplList.length){ box.innerHTML='<div class="muted">Никого не найдено.</div>'; pager.innerHTML=''; return; }
+  const pages=Math.max(1,Math.ceil(pplList.length/PPL_PER));
+  if(pplPage>pages) pplPage=pages;
+  const slice=pplList.slice((pplPage-1)*PPL_PER, pplPage*PPL_PER);
+  box.innerHTML=slice.map(u=>`<div class="ucard" data-uid="${u.id}" style="cursor:pointer">
      ${u.photo?`<img class="cover" src="${esc(u.photo)}" alt="">`:`<div class="cover">${initials(u.name||u.login)}</div>`}
      <div class="info"><div class="nm" style="display:flex;align-items:center;gap:6px">${esc(u.name||u.login)} ${vb(u.verified,16)}</div>
        <div class="mt"><span class="dot ${u.online?'on':''}"></span>${u.gender==='m'?'М':'Ж'}${u.age?', '+u.age:''}${u.city?' · '+esc(u.city):''}</div></div>
      <button class="btn" data-uid="${u.id}" data-nm="${esc(u.name||u.login)}">Написать</button>
    </div>`).join('');
+  buildPager(pager, pplList.length, pplPage, PPL_PER, p=>{ pplPage=p; renderPeople(); pager.scrollIntoView({block:'nearest'}); });
 }
 $('#flGender').onchange=loadPeople; $('#flCity').addEventListener('input',()=>{clearTimeout(window._ft);window._ft=setTimeout(loadPeople,400);});
 $('#people').addEventListener('click',e=>{
