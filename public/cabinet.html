@@ -87,6 +87,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bubble.me{background:var(--gold);color:var(--bg);align-self:flex-end;border-bottom-right-radius:4px}
 .tick{font-size:11px;margin-left:7px;opacity:.65;vertical-align:-1px;font-weight:700}
 .tstatus{font-size:12px;color:var(--gold);font-weight:600;margin-top:1px}
+.thead{position:relative}
+.chat-menu-btn{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0 6px;flex:none;line-height:1}
+.chat-menu{position:absolute;top:46px;right:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.chat-menu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--text);padding:12px 18px;font:inherit;cursor:pointer;white-space:nowrap}
+.chat-menu button:hover{background:var(--card-2)}
 .sendbar{display:flex;gap:8px;padding:11px;border-top:1px solid var(--line)}
 .sendbar input{flex:1}
 .empty{display:grid;place-items:center;height:100%;color:var(--muted);font-size:14px;text-align:center;padding:20px}
@@ -524,6 +529,7 @@ async function loadConvs(){
 $('#convs').addEventListener('click',e=>{const c=e.target.closest('.conv[data-uid]');if(!c)return;openChat(+c.dataset.uid,c.dataset.nm);});
 
 function closeThread(){ $('#chatwrap').classList.remove('show-thread'); chatUid=null; stopPoll(); }
+document.addEventListener('click',()=>{ const m=document.getElementById('chatMenu'); if(m) m.style.display='none'; });
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||!chatUid) return;
   const lb=document.getElementById('lightbox');
@@ -534,7 +540,7 @@ function openChat(uid,name){
   chatUid=uid; lastMsgId=0; shownIds=new Set(); pollBusy=false;
   $('#chatwrap').classList.add('show-thread');
   $('#thread').innerHTML=`
-    <div class="thead"><button class="back" id="chatBack">←</button><div style="min-width:0"><b id="thName">${esc(name)}</b><div class="tstatus" id="tstatus" style="display:none">печатает…</div></div></div>
+    <div class="thead"><button class="back" id="chatBack">←</button><div style="min-width:0;flex:1"><b id="thName">${esc(name)}</b><div class="tstatus" id="tstatus" style="display:none">печатает…</div></div><button class="chat-menu-btn" id="chatMenuBtn" title="Ещё">⋮</button><div class="chat-menu" id="chatMenu" style="display:none"><button id="mReport">⚠ Пожаловаться</button><button id="mBlock">🚫 Заблокировать</button></div></div>
     <div class="msgs" id="msgs"></div>
     <div class="sendbar"><input type="file" id="chatFile" accept="image/*" style="display:none"><button class="btn ghost" id="chatAttach" title="Отправить фото" style="padding:0 13px;font-size:17px">📷</button><input id="chatInput" placeholder="Сообщение…" autocomplete="off"><button class="btn" id="chatSend">→</button></div>`;
   $('#chatBack').onclick=closeThread;
@@ -544,6 +550,9 @@ function openChat(uid,name){
   $('#chatInput').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();sendMsg();}});
   $('#chatAttach').onclick=()=>$('#chatFile').click();
   $('#chatFile').onchange=ev=>{const f=ev.target.files[0];if(f)resizeImg(f,1000,d=>sendPhoto(d));ev.target.value='';};
+  $('#chatMenuBtn').onclick=e=>{ e.stopPropagation(); const m=$('#chatMenu'); m.style.display=m.style.display==='none'?'block':'none'; };
+  $('#mReport').onclick=async()=>{ $('#chatMenu').style.display='none'; const reason=prompt('На что жалуетесь? (мошенник, спам, оскорбления…)',''); if(reason===null)return; await fetch('/api/chats/'+chatUid+'/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}).catch(()=>{}); alert('Жалоба отправлена. Спасибо — модерация проверит.'); };
+  $('#mBlock').onclick=async()=>{ $('#chatMenu').style.display='none'; if(!confirm('Заблокировать пользователя? Он больше не сможет вам писать, и вы ему.'))return; await fetch('/api/block/'+chatUid,{method:'POST'}).catch(()=>{}); alert('Пользователь заблокирован.'); closeThread(); loadConvs(); };
   pollMsgs(true);
   startPoll();
   [...document.querySelectorAll('.conv')].forEach(c=>c.classList.toggle('on',+c.dataset.uid===uid));
