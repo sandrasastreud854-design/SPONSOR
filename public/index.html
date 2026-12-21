@@ -266,6 +266,19 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
 .pager button.cur{background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;border-color:transparent;font-weight:800}
 .pager button:disabled{opacity:.4;cursor:default}
 .pager .dots{color:#8A7E6C;padding:0 2px}
+.promoFree{max-width:1180px;margin:0 auto;padding:0 20px 10px}
+.pf-in{position:relative;display:flex;align-items:center;gap:16px;background:linear-gradient(100deg,rgba(201,162,75,.18),rgba(201,162,75,.05));border:1px solid rgba(201,162,75,.42);border-radius:14px;padding:16px 22px}
+.pf-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pf-txt b{font-size:17px;color:#F0D593}
+.pf-txt span{font-size:13.5px;color:#C9BBA0}
+.pf-btn{flex:none;background:linear-gradient(145deg,#C9A24B,#9A7E3C);color:#15110D;font-weight:800;text-decoration:none;padding:11px 22px;border-radius:11px;font-size:14.5px;white-space:nowrap}
+.pf-x{flex:none;background:none;border:none;color:#9a8d78;font-size:22px;line-height:1;cursor:pointer;padding:0 2px}
+@media(max-width:560px){
+  .pf-in{flex-wrap:wrap;padding:14px 16px;gap:10px}
+  .pf-txt{flex-basis:100%;padding-right:22px}
+  .pf-btn{flex:1;text-align:center}
+  .pf-x{position:absolute;top:10px;right:12px}
+}
 </style>
 </head>
 <body>
@@ -370,6 +383,17 @@ footer{border-top:1px solid var(--line);padding:28px 20px;text-align:center;colo
       Наш Telegram-канал с анкетами
     </a>
     <p>Каждая одобренная анкета публикуется в канале — подпишись, чтобы первым видеть новые объявления</p>
+  </div>
+</section>
+
+<section class="promoFree" id="promoFree">
+  <div class="pf-in">
+    <div class="pf-txt">
+      <b>Размещение анкеты — бесплатно</b>
+      <span>0 ₽ за публикацию · без посредников · с модерацией и проверкой</span>
+    </div>
+    <a class="pf-btn" href="/submit.html" data-track="click_cta">Подать анкету</a>
+    <button class="pf-x" id="pfX" type="button" aria-label="Закрыть">&times;</button>
   </div>
 </section>
 
@@ -657,6 +681,12 @@ async function loadSettings(){
   }catch(e){}
 }
 loadSettings();
+
+/* промо-плашка «бесплатно» — закрытие с запоминанием */
+(function(){ var pf=document.getElementById('promoFree'), x=document.getElementById('pfX'); if(!pf) return;
+  try{ if(localStorage.getItem('smp_promofree')==='1'){ pf.style.display='none'; return; } }catch(e){}
+  if(x) x.onclick=function(){ pf.style.display='none'; try{ localStorage.setItem('smp_promofree','1'); }catch(e){} };
+})();
 
 /* ===== Боковые слайды ===== */
 const sideImgs=['/img/side/1.jpg','/img/side/2.jpg','/img/side/3.jpg','/img/side/4.jpg','/img/side/5.jpg'];
