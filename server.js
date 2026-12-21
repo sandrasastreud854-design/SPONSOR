@@ -5,6 +5,33 @@ const crypto = require('crypto');
 const express = require('express');
 const { pool, init } = require('./db');
 
+// ── Web Push (VAPID) ──
+let webpush = null;
+try { webpush = require('web-push'); } catch (e) {}
+const VAPID_PUBLIC = process.env.VAPID_PUBLIC || '';
+const VAPID_PRIVATE = process.env.VAPID_PRIVATE || '';
+const PUSH_ON = !!(webpush && VAPID_PUBLIC && VAPID_PRIVATE);
+if (PUSH_ON) {
+  try { webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@sponsormp.app', VAPID_PUBLIC, VAPID_PRIVATE); }
+  catch (e) { console.error('VAPID setup failed:', e.message); }
+}
+async function sendPush(userId, payload) {
+  if (!PUSH_ON || !userId) return;
+  let subs;
+  try { subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id=$1", [userId]); }
+  catch (e) { return; }
+  const data = JSON.stringify(payload);
+  for (const s of subs.rows) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, data);
+    } catch (err) {
+      if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+        pool.query("DELETE FROM push_subs WHERE id=$1", [s.id]).catch(() => {});
+      }
+    }
+  }
+}
+
 const app = express();
 app.use(express.json({ limit: '8mb' }));
 
@@ -120,6 +147,7 @@ app.get('/sitemap.xml', async (req, res) => {
   const urls = [
     { loc: `${BASE}/`, freq: 'daily', pr: '1.0' },
     { loc: `${BASE}/submit.html`, freq: 'monthly', pr: '0.8' },
+    { loc: `${BASE}/pravila.html`, freq: 'monthly', pr: '0.5' },
     ...Object.keys(CITY_PAGES).map(slug => ({ loc: `${BASE}/znakomstva/${slug}`, freq: 'daily', pr: '0.7' })),
   ];
   try {
@@ -260,7 +288,7 @@ app.get('/api/ads', async (req, res) => {
     "COALESCE(jsonb_array_length(a.photos),0) AS nphotos, a.budget, a.is_demo, a.created_at, " +
     "COALESCE(u.verified,false) AS verified " +
     "FROM ads a LEFT JOIN users u ON u.id = a.user_id " +
-    "WHERE a.status = 'approved' ORDER BY a.created_at DESC LIMIT 300"
+    "WHERE a.status = 'approved' ORDER BY COALESCE(a.bumped_at, a.created_at) DESC LIMIT 300"
   );
   res.json(q.rows);
 });
@@ -374,7 +402,10 @@ app.post('/api/admin/ads/:id/approve', adminOnly, async (req, res) => {
     "UPDATE ads SET status = 'approved', approved_at = now() WHERE id = $1 RETURNING *",
     [req.params.id]
   );
-  if (q.rows.length) postToTelegram(q.rows[0]);
+  if (q.rows.length) {
+    postToTelegram(q.rows[0]);
+    sendPush(q.rows[0].user_id, { title: 'Анкета одобрена ✅', body: 'Ваша анкета опубликована на SponsorMP', url: '/cabinet.html', tag: 'ad-ok' }).catch(() => {});
+  }
   res.json({ ok: true });
 });
 
@@ -617,9 +648,11 @@ app.post('/api/auth/register', async (req, res) => {
   if (ex.rows.length) return res.status(409).json({ error: 'exists' });
   const exE = await pool.query("SELECT 1 FROM users WHERE lower(email)=$1", [em]);
   if (exE.rows.length) return res.status(409).json({ error: 'email_taken' });
+  let refBy = parseInt((req.body || {}).ref, 10);
+  if (refBy > 0) { const rf = await pool.query("SELECT 1 FROM users WHERE id=$1", [refBy]); if (!rf.rows.length) refBy = null; } else refBy = null;
   const ins = await pool.query(
-    "INSERT INTO users(login, pass_hash, gender, name, age, city, email) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
-    [lg, hashPassword(password), gender, String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60), em]);
+    "INSERT INTO users(login, pass_hash, gender, name, age, city, email, referred_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+    [lg, hashPassword(password), gender, String(name || '').slice(0, 60), (a >= 18 && a <= 99) ? a : null, String(city || '').slice(0, 60), em, refBy]);
   const u = ins.rows[0];
   const token = crypto.randomBytes(24).toString('hex');
   await pool.query("INSERT INTO sessions(token, user_id, ua, ip) VALUES ($1,$2,$3,$4)",
@@ -730,9 +763,32 @@ app.get('/api/me/ads', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query(
     "SELECT id, gender, name, age, city, description, status, clicks, tg_clicks, " +
-    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, created_at " +
+    "COALESCE(jsonb_array_length(photos),0) AS nphotos, budget, created_at, bumped_at " +
     "FROM ads WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [u.id]);
   res.json(q.rows);
+});
+
+app.post('/api/ads/:id/bump', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ error: 'id' });
+  const q = await pool.query("SELECT id, bumped_at, status FROM ads WHERE id=$1 AND user_id=$2", [id, u.id]);
+  if (!q.rows.length) return res.status(404).json({ error: 'not_found' });
+  const ad = q.rows[0];
+  if (ad.status !== 'approved') return res.status(400).json({ error: 'not_approved' });
+  const COOL = 4 * 3600 * 1000;
+  if (ad.bumped_at) {
+    const left = COOL - (Date.now() - new Date(ad.bumped_at).getTime());
+    if (left > 0) return res.status(429).json({ error: 'cooldown', wait: Math.ceil(left / 1000) });
+  }
+  await pool.query("UPDATE ads SET bumped_at = now() WHERE id=$1", [id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/me/referrals', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const c = await pool.query("SELECT count(*)::int n FROM users WHERE referred_by=$1", [u.id]);
+  const list = await pool.query("SELECT name, login, created_at FROM users WHERE referred_by=$1 ORDER BY created_at DESC LIMIT 50", [u.id]);
+  res.json({ count: c.rows[0].n, users: list.rows.map(r => ({ name: r.name || r.login, at: r.created_at })) });
 });
 
 app.get('/api/me/broadcasts', async (req, res) => {
@@ -872,9 +928,12 @@ app.get('/api/chats/:uid', async (req, res) => {
   await pool.query("UPDATE messages SET read_at=now() WHERE to_id=$1 AND from_id=$2 AND read_at IS NULL", [u.id, other]);
   const rr = await pool.query("SELECT COALESCE(MAX(id),0) m FROM messages WHERE from_id=$1 AND to_id=$2 AND read_at IS NOT NULL", [u.id, other]);
   const typing = (typingMap.get(other + ':' + u.id) || 0) > Date.now() - 6000;
+  const ou = await pool.query("SELECT last_seen, gender FROM users WHERE id=$1", [other]);
+  const ols = ou.rows[0] ? ou.rows[0].last_seen : null;
   res.json({
     messages: q.rows.map(m => ({ id: m.id, body: m.body, photo: m.photo || '', mine: m.from_id === u.id, at: m.created_at })),
-    readUpTo: rr.rows[0].m, typing
+    readUpTo: rr.rows[0].m, typing,
+    online: isOnline(ols), lastSeen: ols, gender: ou.rows[0] ? ou.rows[0].gender : 'w'
   });
 });
 
@@ -895,6 +954,11 @@ app.post('/api/chats/:uid', async (req, res) => {
     "INSERT INTO messages(from_id, to_id, body, photo, flagged, bad) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at",
     [u.id, other, body, photo, bad.length > 0, bad.join(',')]);
   logEvent(u.id, 'message', 'to:' + other, req);
+  sendPush(other, {
+    title: 'Сообщение от ' + (u.name || u.login),
+    body: body ? body.slice(0, 80) : '📷 Фото',
+    url: '/cabinet.html', tag: 'msg-' + u.id
+  }).catch(() => {});
   res.json({ ok: true, id: ins.rows[0].id, at: ins.rows[0].created_at });
 });
 
@@ -934,6 +998,27 @@ app.get('/api/me/blocks', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const q = await pool.query("SELECT blocked_id FROM blocks WHERE blocker_id=$1", [u.id]);
   res.json(q.rows.map(r => r.blocked_id));
+});
+
+/* ---------- push-уведомления ---------- */
+app.get('/api/push/key', (req, res) => res.json({ enabled: PUSH_ON, key: VAPID_PUBLIC }));
+
+app.post('/api/push/subscribe', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const sub = ((req.body || {}).sub) || req.body || {};
+  const endpoint = sub && sub.endpoint;
+  const keys = sub && sub.keys;
+  if (!endpoint || !keys || !keys.p256dh || !keys.auth) return res.status(400).json({ error: 'sub' });
+  await pool.query("DELETE FROM push_subs WHERE endpoint=$1", [endpoint]);
+  await pool.query("INSERT INTO push_subs(user_id, endpoint, p256dh, auth) VALUES ($1,$2,$3,$4)", [u.id, endpoint, keys.p256dh, keys.auth]);
+  res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', async (req, res) => {
+  const u = await requireUser(req, res); if (!u) return;
+  const endpoint = (req.body || {}).endpoint || '';
+  if (endpoint) await pool.query("DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2", [endpoint, u.id]);
+  res.json({ ok: true });
 });
 
 /* ---------- рассылки ---------- */
