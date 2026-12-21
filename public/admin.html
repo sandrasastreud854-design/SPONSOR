@@ -116,6 +116,7 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
       <a data-nav="moderation"><span class="ic">📝</span>Модерация<span class="pill" id="pillMod">0</span></a>
       <a data-nav="verif"><span class="ic">✅</span>Верификация<span class="pill" id="pillVerif">0</span></a>
       <a data-nav="trends"><span class="ic">📊</span>Динамика</a>
+      <a data-nav="chpost"><span class="ic">📢</span>Пост в канал</a>
       <a data-nav="clicks"><span class="ic">📈</span>Клики из канала</a>
       <a data-nav="users"><span class="ic">👥</span>Пользователи</a>
       <a data-nav="chats"><span class="ic">💬</span>Чаты<span class="pill" id="pillFlag">0</span></a>
@@ -147,6 +148,29 @@ input:focus,textarea:focus{border-color:var(--gold-dim)}
           <button class="chip" data-s="rejected">Отклонённые</button>
         </div>
         <div class="grid" id="queue"></div>
+      </div>
+
+      <!-- ПОСТ В КАНАЛ -->
+      <div class="panel" id="panel-chpost">
+        <div class="sub">Опубликовать пост в Telegram-канал</div>
+        <div style="max-width:640px;display:flex;flex-direction:column;gap:12px">
+          <textarea id="cpText" rows="6" placeholder="Текст поста в канал..." style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:14px;font:inherit;resize:vertical"></textarea>
+          <div>
+            <input type="file" id="cpPhoto" accept="image/*" hidden>
+            <button class="btn" id="cpPick" type="button">📷 Добавить картинку</button>
+            <span id="cpName" class="meta" style="margin-left:8px"></span>
+            <div id="cpPrev" style="display:none;margin-top:10px"><img id="cpImg" style="max-width:240px;border-radius:12px;display:block"></div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <input id="cpBtn" placeholder="Текст кнопки (необязательно)" style="flex:1;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px;font:inherit">
+            <input id="cpUrl" placeholder="Ссылка кнопки https:// (необязательно)" style="flex:1;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px;font:inherit">
+          </div>
+          <div style="display:flex;align-items:center;gap:14px">
+            <button class="btn btn-ok" id="cpSend" type="button">Опубликовать в канал</button>
+            <span id="cpMsg" class="meta"></span>
+          </div>
+          <div class="meta">С картинкой подпись ограничена 1024 символами, без картинки — до 4000. Кнопка добавится, только если заполнены оба поля (текст + ссылка).</div>
+        </div>
       </div>
 
       <!-- ДИНАМИКА -->
@@ -248,8 +272,8 @@ function fmtEta(sec){
 }
 
 /* ── навигация ── */
-const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',trends:'Динамика',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
-const PANEL={overview:'overview',moderation:'moderation',verif:'verif',trends:'trends',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
+const TITLES={overview:'Обзор',moderation:'Модерация анкет',verif:'Верификация профилей',trends:'Динамика',chpost:'Пост в канал',clicks:'Клики из канала',users:'Пользователи',chats:'Чаты (модерация)',broadcasts:'Рассылки',sessions:'Сессии',events:'События и клики',settings:'Настройки'};
+const PANEL={overview:'overview',moderation:'moderation',verif:'verif',trends:'trends',chpost:'chpost',clicks:'clicks',settings:'settings',users:'accounts',chats:'accounts',broadcasts:'accounts',sessions:'accounts',events:'accounts'};
 function show(nav){
   currentNav=nav;
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===nav));
@@ -265,6 +289,7 @@ function reload(){
   else if(nav==='moderation'){ loadQueue(); loadStats(); }
   else if(nav==='verif'){ loadVerif(); }
   else if(nav==='trends'){ loadTrends(); }
+  else if(nav==='chpost'){ initChpost(); }
   else if(nav==='clicks'){ loadTgDaily(); loadTopClicks(); }
   else if(nav==='settings'){ loadSettings(); }
   else { accView=nav; loadAccPanel(); }
@@ -475,6 +500,34 @@ async function loadVerif(){
 }
 window.verifApprove=async id=>{ await api('/api/admin/verifications/'+id+'/approve',{method:'POST'}); loadVerif(); loadBadges(); };
 window.verifReject=async id=>{ if(confirm('Отклонить верификацию?')){ await api('/api/admin/verifications/'+id+'/reject',{method:'POST'}); loadVerif(); loadBadges(); } };
+
+/* ---- пост в канал ---- */
+let cpPhoto=null;
+function initChpost(){
+  const pick=$('#cpPick'), inp=$('#cpPhoto'); if(!pick) return;
+  pick.onclick=()=>inp.click();
+  inp.onchange=e=>{ const f=e.target.files[0]; if(!f)return;
+    const img=new Image(), u=URL.createObjectURL(f);
+    img.onload=()=>{ const max=1280,s=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u);
+      cpPhoto=c.toDataURL('image/jpeg',0.85);
+      $('#cpImg').src=cpPhoto; $('#cpPrev').style.display='block'; $('#cpName').textContent='картинка выбрана'; };
+    img.src=u;
+  };
+  $('#cpSend').onclick=async()=>{
+    const text=$('#cpText').value.trim();
+    if(!text && !cpPhoto){ $('#cpMsg').style.color='var(--rej)'; $('#cpMsg').textContent='Пусто — добавь текст или картинку'; return; }
+    $('#cpSend').disabled=true; $('#cpMsg').style.color='var(--muted)'; $('#cpMsg').textContent='Отправка…';
+    const body={text, photo:cpPhoto||undefined, buttonText:$('#cpBtn').value.trim(), url:$('#cpUrl').value.trim()};
+    const r=await api('/api/admin/channel-post',{method:'POST',body:JSON.stringify(body)});
+    const d=await r.json().catch(()=>({}));
+    $('#cpSend').disabled=false;
+    if(r.ok&&d.ok){ $('#cpMsg').style.color='#5fbf7f'; $('#cpMsg').textContent='✓ Опубликовано в канал';
+      $('#cpText').value=''; cpPhoto=null; $('#cpPrev').style.display='none'; $('#cpName').textContent=''; $('#cpBtn').value=''; $('#cpUrl').value=''; }
+    else { $('#cpMsg').style.color='var(--rej)'; $('#cpMsg').textContent='Ошибка: '+(d.detail||d.error||'не отправилось'); }
+  };
+}
 
 /* ---- динамика (график) ---- */
 let trData=null, trDays=7;
