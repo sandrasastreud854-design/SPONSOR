@@ -935,7 +935,9 @@ app.get('/api/chats', async (req, res) => {
             max(id) AS last_id,
             count(*) FILTER (WHERE to_id=$1 AND read_at IS NULL) AS unread
      FROM messages WHERE from_id=$1 OR to_id=$1
-     GROUP BY uid ORDER BY last_id DESC LIMIT 100`, [u.id]);
+     GROUP BY uid
+     HAVING bool_or(from_id <> $1 OR NOT COALESCE(is_bcast,false))
+     ORDER BY last_id DESC LIMIT 100`, [u.id]);
   const out = [];
   for (const r of q.rows) {
     const uq = await pool.query("SELECT id, login, name, gender, photo, last_seen FROM users WHERE id=$1", [r.uid]);
@@ -1049,8 +1051,8 @@ app.post('/api/me/chat-broadcast', async (req, res) => {
   params.push(bad.length > 0, bad.join(','));
   const fl = '$' + (params.length - 1), bd = '$' + params.length;
   const ins = await pool.query(
-    "INSERT INTO messages(from_id, to_id, body, photo, flagged, bad) " +
-    "SELECT $1, us.id, $2, '', " + fl + ", " + bd + " FROM users us WHERE " + where + " RETURNING to_id",
+    "INSERT INTO messages(from_id, to_id, body, photo, flagged, bad, is_bcast) " +
+    "SELECT $1, us.id, $2, '', " + fl + ", " + bd + ", true FROM users us WHERE " + where + " RETURNING to_id",
     params);
   await pool.query("UPDATE users SET last_chat_bcast=now() WHERE id=$1", [u.id]);
   logEvent(u.id, 'chat_broadcast', (onlyChats ? 'chats' : 'city') + ':' + ins.rows.length, req);
