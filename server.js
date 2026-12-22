@@ -325,8 +325,28 @@ app.get('/api/ads/:id/photo/:idx', async (req, res) => {
 });
 
 /* ---------- public: подать анкету ---------- */
+function cleanTags(x) {
+  return Array.isArray(x) ? x.filter(s => typeof s === 'string').map(s => s.trim().slice(0, 40)).filter(Boolean).slice(0, 12) : [];
+}
+function buildAdText(gender, det) {
+  const w = gender === 'w';
+  const amt = (det.amount || '').trim();
+  const per = (det.period || '').trim();
+  const lines = ['💰 ' + (w ? 'Хочу МП' : 'Даю МП') + ': ' + (amt ? amt + (per ? ' ' + per : '') : 'договорная')];
+  if (det.time.length) lines.push('🕒 Когда: ' + det.time.join(', ').toLowerCase());
+  if (det.circle) lines.push('📹 Готов' + (w ? 'а' : '') + ' подтвердить по видео-кружку');
+  const tags = [...det.format, ...det.type, ...det.fetish];
+  let text = lines.join('\n');
+  if (tags.length) {
+    const hash = tags.map(t => '#' + t.replace(/[\s,./()]+/g, '_').replace(/[^0-9A-Za-zА-Яа-яЁё_]/g, '')).filter(h => h.length > 1);
+    if (hash.length) text += '\n\n' + hash.join(' ');
+  }
+  return text;
+}
+
 app.post('/api/ads', async (req, res) => {
-  const { gender, name, age, city, description, telegram, captchaId, captcha, photos, budget } = req.body || {};
+  const b = req.body || {};
+  const { gender, name, age, city, telegram, captchaId, captcha, photos } = b;
 
   // проверка капчи (одноразовая)
   const c = await pool.query('SELECT code FROM captchas WHERE id = $1 AND expires_at > now()', [captchaId]);
@@ -337,12 +357,26 @@ app.post('/api/ads', async (req, res) => {
 
   // валидация
   const a = parseInt(age, 10);
-  if (!['m', 'w'].includes(gender))                                return res.status(400).json({ error: 'gender' });
-  if (!name || name.length > 60)                                   return res.status(400).json({ error: 'name' });
-  if (!(a >= 18 && a <= 99))                                       return res.status(400).json({ error: 'age' });
-  if (!city)                                                       return res.status(400).json({ error: 'city' });
-  if (!description || description.length < 15 || description.length > 1000) return res.status(400).json({ error: 'description' });
-  if (!/^@[\w\d_]{3,}$/.test(telegram || ''))                      return res.status(400).json({ error: 'telegram' });
+  if (!['m', 'w'].includes(gender))           return res.status(400).json({ error: 'gender' });
+  if (!name || name.length > 60)              return res.status(400).json({ error: 'name' });
+  if (!(a >= 18 && a <= 99))                  return res.status(400).json({ error: 'age' });
+  if (!city)                                  return res.status(400).json({ error: 'city' });
+  if (!/^@[\w\d_]{3,}$/.test(telegram || '')) return res.status(400).json({ error: 'telegram' });
+
+  // структурные поля
+  const det = {
+    amount: String(b.amount || '').slice(0, 40),
+    period: String(b.period || '').slice(0, 20),
+    format: cleanTags(b.format),
+    time:   cleanTags(b.time),
+    type:   cleanTags(b.type),
+    fetish: cleanTags(b.fetish),
+    circle: !!b.circle
+  };
+  if (!det.amount && det.format.length === 0) return res.status(400).json({ error: 'empty' });
+
+  const description = buildAdText(gender, det).slice(0, 1000);
+  const bud = det.amount ? (det.amount + (det.period ? ' ' + det.period : '')).slice(0, 40) : '';
 
   // фото: массив data:image base64, до 3 штук
   const pics = Array.isArray(photos) ? photos.slice(0, 3) : [];
@@ -352,13 +386,10 @@ app.post('/api/ads', async (req, res) => {
     }
   }
 
-  // МП за встречу — только для мужчин
-  const bud = gender === 'm' ? String(budget || '').slice(0, 40) : '';
-
   const me = await currentUser(req); // если залогинен — привяжем анкету к аккаунту
   await pool.query(
-    'INSERT INTO ads(gender, name, age, city, description, telegram, photos, budget, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-    [gender, name.trim(), a, city, description.trim(), telegram.trim(), JSON.stringify(pics), bud, me ? me.id : null]
+    'INSERT INTO ads(gender, name, age, city, description, telegram, photos, budget, user_id, details, wants_circle) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+    [gender, name.trim(), a, city, description, telegram.trim(), JSON.stringify(pics), bud, me ? me.id : null, JSON.stringify(det), det.circle]
   );
   res.json({ ok: true });
 });
