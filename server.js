@@ -1011,12 +1011,15 @@ app.post('/api/chats/:uid', async (req, res) => {
 /* ---------- рассылка по личным чатам (раз в 12ч, противоположный пол) ---------- */
 const CHAT_BCAST_MS = 12 * 3600 * 1000;
 function bcastTargetGender(g) { return g === 'w' ? 'm' : 'w'; }
-async function bcastRecipientCount(u) {
-  const q = await pool.query(
-    "SELECT count(*)::int n FROM users us WHERE us.gender=$2 AND us.banned=false " +
-    "AND us.id IN (SELECT to_id FROM messages WHERE from_id=$1 UNION SELECT from_id FROM messages WHERE to_id=$1) " +
-    "AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=us.id AND b.blocked_id=$1) OR (b.blocker_id=$1 AND b.blocked_id=us.id))",
-    [u.id, bcastTargetGender(u.gender)]);
+const BCAST_CHATS_SQL = " AND us.id IN (SELECT to_id FROM messages WHERE from_id=$1 UNION SELECT from_id FROM messages WHERE to_id=$1)";
+const BCAST_BLOCK_SQL = " AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=us.id AND b.blocked_id=$1) OR (b.blocker_id=$1 AND b.blocked_id=us.id))";
+// COUNT: $1=id, $2=gender, $3=city(только для режима «все в городе»)
+async function bcastCount(u, onlyChats) {
+  let where = "us.gender=$2 AND us.banned=false AND us.id<>$1" + BCAST_BLOCK_SQL;
+  const params = [u.id, bcastTargetGender(u.gender)];
+  if (onlyChats) where += BCAST_CHATS_SQL;
+  else { where += " AND ($3='' OR us.city=$3)"; params.push(u.city || ''); }
+  const q = await pool.query("SELECT count(*)::int n FROM users us WHERE " + where, params);
   return q.rows[0].n;
 }
 app.get('/api/me/chat-broadcast', async (req, res) => {
@@ -1025,28 +1028,33 @@ app.get('/api/me/chat-broadcast', async (req, res) => {
   const last = r.rows[0] && r.rows[0].last_chat_bcast;
   let wait = 0;
   if (last) { const left = CHAT_BCAST_MS - (Date.now() - new Date(last).getTime()); if (left > 0) wait = Math.ceil(left / 1000); }
-  const recipients = await bcastRecipientCount(u);
-  res.json({ available: wait === 0, wait, recipients, target: bcastTargetGender(u.gender) });
+  const recipientsAll = await bcastCount(u, false);
+  const recipientsChats = await bcastCount(u, true);
+  res.json({ available: wait === 0, wait, recipientsAll, recipientsChats, target: bcastTargetGender(u.gender), city: u.city || '' });
 });
 app.post('/api/me/chat-broadcast', async (req, res) => {
   const u = await requireUser(req, res); if (!u) return;
   const text = String((req.body || {}).text || '').trim().slice(0, 1000);
   if (text.length < 2) return res.status(400).json({ error: 'empty' });
+  const onlyChats = !!(req.body || {}).onlyChats;
   const r = await pool.query("SELECT last_chat_bcast FROM users WHERE id=$1", [u.id]);
   const last = r.rows[0] && r.rows[0].last_chat_bcast;
   if (last) { const left = CHAT_BCAST_MS - (Date.now() - new Date(last).getTime()); if (left > 0) return res.status(429).json({ error: 'cooldown', wait: Math.ceil(left / 1000) }); }
-  const tg = bcastTargetGender(u.gender);
   const bad = scanBad(text);
+  // INSERT: $1=id, $2=text, $3=gender, затем city(если по городу), flagged, bad
+  let where = "us.gender=$3 AND us.banned=false AND us.id<>$1" + BCAST_BLOCK_SQL;
+  const params = [u.id, text, bcastTargetGender(u.gender)];
+  if (onlyChats) where += BCAST_CHATS_SQL;
+  else { where += " AND ($4='' OR us.city=$4)"; params.push(u.city || ''); }
+  params.push(bad.length > 0, bad.join(','));
+  const fl = '$' + (params.length - 1), bd = '$' + params.length;
   const ins = await pool.query(
     "INSERT INTO messages(from_id, to_id, body, photo, flagged, bad) " +
-    "SELECT $1, us.id, $2, '', $4, $5 FROM users us WHERE us.gender=$3 AND us.banned=false " +
-    "AND us.id IN (SELECT to_id FROM messages WHERE from_id=$1 UNION SELECT from_id FROM messages WHERE to_id=$1) " +
-    "AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=us.id AND b.blocked_id=$1) OR (b.blocker_id=$1 AND b.blocked_id=us.id)) " +
-    "RETURNING to_id",
-    [u.id, text, tg, bad.length > 0, bad.join(',')]);
+    "SELECT $1, us.id, $2, '', " + fl + ", " + bd + " FROM users us WHERE " + where + " RETURNING to_id",
+    params);
   await pool.query("UPDATE users SET last_chat_bcast=now() WHERE id=$1", [u.id]);
-  logEvent(u.id, 'chat_broadcast', tg + ':' + ins.rows.length, req);
-  for (const row of ins.rows) {
+  logEvent(u.id, 'chat_broadcast', (onlyChats ? 'chats' : 'city') + ':' + ins.rows.length, req);
+  for (const row of ins.rows.slice(0, 300)) {
     sendPush(row.to_id, { title: 'Сообщение от ' + (u.name || u.login), body: text.slice(0, 80), url: '/cabinet.html', tag: 'msg-' + u.id }).catch(() => {});
   }
   res.json({ ok: true, sent: ins.rows.length });
