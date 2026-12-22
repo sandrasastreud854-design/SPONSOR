@@ -100,6 +100,7 @@ async function init() {
     -- ── E-mail (для сброса пароля) ──
     ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_chat_bcast TIMESTAMPTZ;
 
     -- ── Коды сброса пароля ──
     CREATE TABLE IF NOT EXISTS pw_resets (
