@@ -105,6 +105,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bcast-btn .bc-txt i{font-style:normal;font-size:11.5px;font-weight:600;opacity:.72}
 .bcast-btn .bc-arrow{font-size:21px;font-weight:700;flex:none;opacity:.85}
 #bcastSend:disabled{opacity:.5;cursor:default}
+.toggle{display:flex;align-items:center;gap:12px;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
+.toggle .tx{flex:1}
+.toggle .tx b{display:block;font-size:14px}
+.toggle .tx span{font-size:12px;color:var(--muted)}
+.toggle .sw{width:44px;height:26px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:.15s}
+.toggle .sw::after{content:'';position:absolute;width:20px;height:20px;border-radius:50%;background:#6E6253;top:3px;left:3px;transition:.15s}
+.toggle.on .sw{background:var(--gold)}
+.toggle.on .sw::after{background:#1a1611;left:21px}
 .thead{position:relative}
 .chat-menu-btn{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0 6px;flex:none;line-height:1}
 .chat-menu{position:absolute;top:46px;right:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -287,7 +295,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
   <div style="background:var(--card);border:1px solid var(--gold);border-radius:18px;max-width:420px;width:100%;padding:22px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><div style="font-size:19px;font-weight:700">📣 Рассылка по чатам</div><button onclick="closeBcast()" style="margin-left:auto;background:none;border:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer">&times;</button></div>
     <div class="muted" id="bcastInfo" style="font-size:13.5px;margin-bottom:12px">Загрузка…</div>
-    <textarea id="bcastText" placeholder="Текст рассылки по всем вашим чатам…" style="width:100%;min-height:110px;background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:12px;color:var(--text);font:inherit;font-size:14px;resize:vertical"></textarea>
+    <div class="toggle" id="bcastMode" style="margin-bottom:12px">
+      <div class="tx"><b>Только существующие чаты</b><span>Иначе — всем в вашем городе</span></div>
+      <div class="sw"></div>
+    </div>
+    <textarea id="bcastText" placeholder="Текст рассылки по вашим чатам…" style="width:100%;min-height:110px;background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:12px;color:var(--text);font:inherit;font-size:14px;resize:vertical"></textarea>
     <div id="bcastErr" style="color:var(--rej);font-size:13px;min-height:18px"></div>
     <button class="btn" id="bcastSend" style="width:100%;padding:12px;font-weight:700">Отправить рассылку</button>
   </div>
@@ -837,31 +849,47 @@ $('#vipSend').onclick=async()=>{
 };
 
 // ── рассылка по чатам ──
+let bcastData=null;
+function updateBcastInfo(){
+  const info=$('#bcastInfo'), send=$('#bcastSend');
+  if(!bcastData){ info.textContent='Не удалось загрузить данные.'; send.disabled=true; return; }
+  const m = bcastData.target==='m';
+  const whoDat=m?'мужчинам':'девушкам', whoIns=m?'мужчинами':'девушками', whoGen=m?'мужчин':'девушек';
+  if(!bcastData.available){ info.textContent='Рассылка уже была. Будет доступна через '+fmtLeft((bcastData.wait||0)*1000)+'.'; send.disabled=true; return; }
+  const onlyChats=$('#bcastMode').classList.contains('on');
+  const n = onlyChats ? bcastData.recipientsChats : bcastData.recipientsAll;
+  if(!n){
+    info.textContent = onlyChats
+      ? 'Пока нет чатов с '+whoIns+'. Начните переписку или выключите тумблер, чтобы отправить всем в городе.'
+      : 'Пока нет '+whoGen+(bcastData.city?' в городе '+bcastData.city:'')+'. Некому отправлять.';
+    send.disabled=true; return;
+  }
+  info.innerHTML = onlyChats
+    ? 'Уйдёт <b>'+whoDat+'</b>, с кем у вас уже есть чат: <b>'+n+'</b>. Доступно раз в 12 часов.'
+    : 'Уйдёт всем <b>'+whoDat+'</b>'+(bcastData.city?' в городе <b>'+bcastData.city+'</b>':'')+': <b>'+n+'</b>. Доступно раз в 12 часов.';
+  send.disabled=false;
+}
 async function openBcast(){
-  $('#bcastErr').textContent=''; $('#bcastText').value='';
-  $('#bcastModal').style.display='flex';
-  const send=$('#bcastSend'), info=$('#bcastInfo'), ta=$('#bcastText');
-  send.disabled=false; ta.disabled=false; info.textContent='Загрузка…';
-  ta.focus();
-  try{
-    const d=await (await fetch('/api/me/chat-broadcast')).json();
-    const who = d.target==='m'?'мужчинам':'девушкам';
-    if(!d.available){ info.textContent='Рассылка уже была. Будет доступна через '+fmtLeft((d.wait||0)*1000)+'.'; send.disabled=true; }
-    else if(!d.recipients){ info.textContent='Пока нет чатов с '+who+'. Рассылка уйдёт только тем, с кем у вас уже есть переписка.'; send.disabled=true; }
-    else { info.innerHTML='Сообщение уйдёт <b>'+who+'</b>, с которыми у вас есть чат: <b>'+d.recipients+'</b>. Доступно раз в 12 часов.'; }
-  }catch(e){ info.textContent='Не удалось загрузить данные.'; }
+  $('#bcastErr').textContent=''; $('#bcastText').value=''; $('#bcastText').disabled=false;
+  $('#bcastMode').classList.remove('on');
+  $('#bcastModal').style.display='flex'; $('#bcastText').focus();
+  $('#bcastInfo').textContent='Загрузка…'; $('#bcastSend').disabled=true; bcastData=null;
+  try{ bcastData=await (await fetch('/api/me/chat-broadcast')).json(); }catch(e){}
+  updateBcastInfo();
 }
 function closeBcast(){ $('#bcastModal').style.display='none'; }
 $('#bcastBtn').onclick=openBcast;
+$('#bcastMode').onclick=()=>{ $('#bcastMode').classList.toggle('on'); updateBcastInfo(); };
 $('#bcastModal').addEventListener('click',e=>{ if(e.target===$('#bcastModal')) closeBcast(); });
 $('#bcastSend').onclick=async()=>{
   const text=$('#bcastText').value.trim();
   if(text.length<2){ $('#bcastErr').textContent='Введите текст рассылки'; return; }
+  const onlyChats=$('#bcastMode').classList.contains('on');
   $('#bcastSend').disabled=true;
-  const r=await fetch('/api/me/chat-broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+  const r=await fetch('/api/me/chat-broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,onlyChats})});
   let d={}; try{d=await r.json()}catch(e){}
   $('#bcastSend').disabled=false;
-  if(r.ok&&d.ok){ closeBcast(); alert('✅ Рассылка отправлена в '+d.sent+' чат(ов).'); loadConvs(); }
+  if(r.ok&&d.ok){ closeBcast(); alert('✅ Рассылка отправлена: '+d.sent+' получателям.'); loadConvs(); }
   else if(r.status===429){ $('#bcastErr').textContent='Доступно раз в 12 часов. Осталось: '+fmtLeft((d.wait||0)*1000); }
   else if(d.error==='empty'){ $('#bcastErr').textContent='Введите текст рассылки'; }
   else { $('#bcastErr').textContent='Не удалось отправить рассылку.'; }
