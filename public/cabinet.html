@@ -96,6 +96,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 .bump.vip-btn{background:linear-gradient(135deg,#E9C877,#C9A24B);color:#1a1611}
 .bump.vip-btn:hover{filter:brightness(1.07)}
 .card.isvip{border-color:var(--gold);box-shadow:0 0 0 1px rgba(201,162,75,.3)}
+.bcast-btn{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 14px;padding:12px 16px;border:1.5px solid var(--gold);border-radius:12px;background:rgba(201,162,75,.1);color:var(--gold);font:inherit;font-weight:700;cursor:pointer}
+.bcast-btn span{margin-left:auto;font-weight:500;font-size:12px;color:var(--muted)}
 .thead{position:relative}
 .chat-menu-btn{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0 6px;flex:none;line-height:1}
 .chat-menu{position:absolute;top:46px;right:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -214,6 +216,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
   <!-- ЧАТЫ -->
   <section class="pane" id="pane-chats">
     <h2>Сообщения</h2>
+    <button id="bcastBtn" class="bcast-btn">📣 Рассылка по чатам<span>раз в 12 часов</span></button>
     <div class="chatwrap" id="chatwrap">
       <div class="convs" id="convs"><div class="empty">Нет диалогов.<br>Начните чат во вкладке «Люди».</div></div>
       <div class="thread" id="thread">
@@ -267,6 +270,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}
 <!-- Модалка профиля -->
 <div id="profModal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
   <div id="profCard" style="background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:380px;width:100%;overflow:hidden;max-height:90vh;overflow-y:auto"></div>
+</div>
+
+<div id="bcastModal" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(10,8,5,.75);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card);border:1px solid var(--gold);border-radius:18px;max-width:420px;width:100%;padding:22px">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><div style="font-size:19px;font-weight:700">📣 Рассылка по чатам</div><button onclick="closeBcast()" style="margin-left:auto;background:none;border:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer">&times;</button></div>
+    <div class="muted" id="bcastInfo" style="font-size:13.5px;margin-bottom:12px">Загрузка…</div>
+    <textarea id="bcastText" placeholder="Текст рассылки по всем вашим чатам…" style="width:100%;min-height:110px;background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:12px;color:var(--text);font:inherit;font-size:14px;resize:vertical"></textarea>
+    <div id="bcastErr" style="color:var(--rej);font-size:13px;min-height:18px"></div>
+    <button class="btn" id="bcastSend" style="width:100%;padding:12px;font-weight:700">Отправить рассылку</button>
+  </div>
 </div>
 
 <div id="vipModal" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(10,8,5,.75);backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:20px">
@@ -810,6 +823,36 @@ $('#vipSend').onclick=async()=>{
   if(r.ok&&d.ok){ closeVip(); alert('✅ Заявка отправлена! Как увидим оплату — включим VIP (обычно в течение дня).'); loadAds(); }
   else if(r.status===409){ $('#vipErr').textContent='По этой анкете уже есть заявка на рассмотрении.'; }
   else { $('#vipErr').textContent='Не удалось отправить заявку. Проверьте хэш и попробуйте снова.'; }
+};
+
+// ── рассылка по чатам ──
+async function openBcast(){
+  $('#bcastErr').textContent=''; $('#bcastText').value='';
+  $('#bcastModal').style.display='flex';
+  const send=$('#bcastSend'), info=$('#bcastInfo'), ta=$('#bcastText');
+  send.disabled=false; ta.disabled=false; info.textContent='Загрузка…';
+  try{
+    const d=await (await fetch('/api/me/chat-broadcast')).json();
+    const who = d.target==='m'?'мужчинам':'девушкам';
+    if(!d.available){ info.textContent='Рассылка уже была. Будет доступна через '+fmtLeft((d.wait||0)*1000)+'.'; send.disabled=true; ta.disabled=true; }
+    else if(!d.recipients){ info.textContent='Пока нет чатов с '+who+'. Начните переписку — потом сможете сделать рассылку.'; send.disabled=true; ta.disabled=true; }
+    else { info.innerHTML='Сообщение уйдёт <b>'+who+'</b>, с которыми у вас есть чат: <b>'+d.recipients+'</b>. Доступно раз в 12 часов.'; }
+  }catch(e){ info.textContent='Не удалось загрузить данные.'; }
+}
+function closeBcast(){ $('#bcastModal').style.display='none'; }
+$('#bcastBtn').onclick=openBcast;
+$('#bcastModal').addEventListener('click',e=>{ if(e.target===$('#bcastModal')) closeBcast(); });
+$('#bcastSend').onclick=async()=>{
+  const text=$('#bcastText').value.trim();
+  if(text.length<2){ $('#bcastErr').textContent='Введите текст рассылки'; return; }
+  $('#bcastSend').disabled=true;
+  const r=await fetch('/api/me/chat-broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+  let d={}; try{d=await r.json()}catch(e){}
+  $('#bcastSend').disabled=false;
+  if(r.ok&&d.ok){ closeBcast(); alert('✅ Рассылка отправлена в '+d.sent+' чат(ов).'); loadConvs(); }
+  else if(r.status===429){ $('#bcastErr').textContent='Доступно раз в 12 часов. Осталось: '+fmtLeft((d.wait||0)*1000); }
+  else if(d.error==='empty'){ $('#bcastErr').textContent='Введите текст рассылки'; }
+  else { $('#bcastErr').textContent='Не удалось отправить рассылку.'; }
 };
 
 /* ---- выход ---- */
