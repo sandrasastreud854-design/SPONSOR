@@ -146,6 +146,7 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS photo TEXT DEFAULT '';
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_bcast BOOLEAN NOT NULL DEFAULT false;
 
     -- ── Рассылки ──
     CREATE TABLE IF NOT EXISTS broadcasts (
