@@ -54,6 +54,30 @@ h1{font-size:28px;font-weight:600;margin-bottom:4px}
 .ph .rm{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:rgba(10,8,5,.75);color:#fff;border:none;cursor:pointer;font-size:15px;line-height:1;display:grid;place-items:center}
 .ph.add i{font-size:26px;font-style:normal}
 .hint{font-size:12px;color:var(--muted);margin-top:7px}
+.roleHint{margin-top:10px;background:rgba(201,162,75,.08);border:1px solid rgba(201,162,75,.25);border-radius:10px;padding:10px 13px;font-size:13.5px;color:var(--gold)}
+.roleHint b{color:#E9C877}
+.amount{display:flex;gap:10px}
+.amount input{flex:2}
+.amount select{flex:1.25;min-width:0}
+.mchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.mchip{padding:8px 13px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);font-size:13.5px;cursor:pointer;user-select:none}
+.mchip.on{border-color:var(--gold);color:var(--gold);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 13px;border-radius:20px;border:1.5px solid var(--line);background:var(--card);font-size:13.5px;cursor:pointer;user-select:none;transition:.12s}
+.chip.on{background:linear-gradient(135deg,#E9C877,var(--gold));border-color:var(--gold);color:#1a1611;font-weight:600}
+.toggle{display:flex;align-items:center;gap:12px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:13px 15px;cursor:pointer}
+.toggle .tx{flex:1}
+.toggle .tx b{display:block;font-size:14.5px}
+.toggle .tx span{font-size:12.5px;color:var(--muted)}
+.sw{width:46px;height:27px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:.15s}
+.sw::after{content:'';position:absolute;width:21px;height:21px;border-radius:50%;background:#6E6253;top:3px;left:3px;transition:.15s}
+.toggle.on .sw{background:var(--gold)}
+.toggle.on .sw::after{background:#1a1611;left:22px}
+.optlbl{color:#6E6253;font-weight:500;letter-spacing:0}
+.previewBox{margin-top:14px;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.previewBox .pt{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.previewBox .pl{font-size:14px;line-height:1.7;white-space:pre-wrap}
+.previewBox .mini{display:inline-block;background:rgba(201,162,75,.15);color:var(--gold);border-radius:6px;padding:1px 8px;font-size:12.5px;margin:3px 4px 0 0}
 .captcha{display:flex;gap:10px;align-items:stretch}
 .cap-code{flex:0 0 130px;display:flex;align-items:center;justify-content:center;background:var(--card-2);border:1px solid var(--line);border-radius:11px;overflow:hidden}
 .cap-code svg{display:block}
@@ -98,20 +122,21 @@ h1{font-size:28px;font-weight:600;margin-bottom:4px}
           <div class="gp" data-g="w">Девушка</div>
         </div>
         <div class="err" id="errGender">Выберите, кто вы</div>
+        <div class="roleHint" id="roleHint" style="display:none"></div>
       </div>
 
-      <div class="field" id="budgetField" style="display:none">
-        <label>МП за встречу</label>
-        <select id="fBudget">
-          <option value="">Не указывать</option>
-          <option>до 5 000 ₽</option>
-          <option>5 000–10 000 ₽</option>
-          <option>10 000–20 000 ₽</option>
-          <option>20 000–50 000 ₽</option>
-          <option>50 000–100 000 ₽</option>
-          <option>100 000+ ₽</option>
-        </select>
-        <div class="hint">Показывается в анкете. Только для мужчин.</div>
+      <div class="field" id="mpField" style="display:none">
+        <label id="mpLabel">Сумма МП</label>
+        <div class="amount">
+          <input id="fAmount" inputmode="numeric" placeholder="Напр. 15 000 ₽">
+          <select id="fPeriod">
+            <option>за встречу</option>
+            <option>в неделю</option>
+            <option>в месяц</option>
+          </select>
+        </div>
+        <div class="mchips" id="mpChips"></div>
+        <div class="hint">Можно оставить пустым — тогда «договорная».</div>
       </div>
 
       <div class="field">
@@ -149,16 +174,40 @@ h1{font-size:28px;font-weight:600;margin-bottom:4px}
         </div>
       </div>
 
-      <div class="field">
-        <label>Описание</label>
-        <textarea id="fDesc" placeholder="Расскажите о себе и что ищете…"></textarea>
-        <div class="err" id="errDesc">Добавьте описание (минимум 15 символов)</div>
+      <div class="field" id="fmtField" style="display:none">
+        <label>Формат встреч <span class="optlbl">— можно несколько</span></label>
+        <div class="chips" data-group="format"></div>
       </div>
+
+      <div class="field" id="timeField" style="display:none">
+        <label>Время встреч</label>
+        <div class="chips" data-group="time"></div>
+      </div>
+
+      <div class="field" id="typeField" style="display:none">
+        <label id="typeLabel">Какой типаж нравится <span class="optlbl">— можно несколько</span></label>
+        <div class="chips" data-group="type"></div>
+      </div>
+
+      <div class="field" id="fetishField" style="display:none">
+        <label>Пожелания и фетиши <span class="optlbl">— 18+, по желанию</span></label>
+        <div class="chips" data-group="fetish"></div>
+        <div class="hint">Отображается тегами. Жёсткий / запрещённый контент не пройдёт модерацию.</div>
+      </div>
+      <div class="err" id="errEmpty" style="margin-top:-6px;margin-bottom:14px">Укажите сумму МП или выберите хотя бы один формат встреч</div>
 
       <div class="field">
         <label>Telegram</label>
         <input id="fTg" placeholder="@username">
         <div class="err" id="errTg">Укажите Telegram, начиная с @</div>
+      </div>
+
+      <div class="field" id="circleField" style="display:none">
+        <label>Подтверждение в Telegram</label>
+        <div class="toggle" id="circleToggle">
+          <div class="tx"><b id="circleTitle">Готов записать видео-кружок</b><span>Повышает доверие — в анкете появится отметка подтверждения</span></div>
+          <div class="sw"></div>
+        </div>
       </div>
 
       <div class="field">
@@ -171,6 +220,12 @@ h1{font-size:28px;font-weight:600;margin-bottom:4px}
           <input id="fCap" style="flex:1" placeholder="Код с картинки">
         </div>
         <div class="err" id="errCap">Код введён неверно</div>
+      </div>
+
+      <div class="previewBox" id="previewBox" style="display:none">
+        <div class="pt">▼ Так анкета выйдет в канал</div>
+        <div class="pl" id="previewText"></div>
+        <div id="previewTags"></div>
       </div>
 
       <button type="submit" class="btn btn-gold">Отправить на модерацию</button>
@@ -189,13 +244,70 @@ h1{font-size:28px;font-weight:600;margin-bottom:4px}
 <script>
 let pickedG=null, capId='', photos=[];
 const MAX_PH=3;
+const $=id=>document.getElementById(id);
+
+/* ---- наборы тегов ---- */
+const TAGS={
+  format:['Регулярные встречи','Разовая встреча','Ужины, рестораны','Поездки, отдых','Сопровождение','Онлайн / вирт'],
+  time:['Днём','Вечером','Ночью','Будни','Выходные','По договорённости'],
+  fetish:['Ролевые игры','Доминирование','Подчинение','Фут-фетиш','БДСМ (лайт)','Без фетишей'],
+  typeW:['Щедрый','Старше меня','Спортивный','Бизнесмен','На авто','Без разницы'],
+  typeM:['Стройная','Пышная','Блондинка','Брюнетка','Молодая','Без разницы']
+};
+const MONEY=['10 000 ₽','15 000 ₽','30 000 ₽','50 000 ₽','Договорная'];
+
+function renderChips(group,arr){
+  const box=document.querySelector('.chips[data-group="'+group+'"]');
+  box.innerHTML=arr.map(t=>`<span class="chip" data-v="${t}">${t}</span>`).join('');
+  box.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{c.classList.toggle('on');updatePreview();});
+}
+function getSel(group){ return [...document.querySelectorAll('.chips[data-group="'+group+'"] .chip.on')].map(c=>c.dataset.v); }
+function renderMoney(){
+  const box=$('mpChips');
+  box.innerHTML=MONEY.map(m=>`<span class="mchip" data-v="${m}">${m}</span>`).join('');
+  box.querySelectorAll('.mchip').forEach(c=>c.onclick=()=>{
+    box.querySelectorAll('.mchip').forEach(x=>x.classList.remove('on')); c.classList.add('on');
+    $('fAmount').value = c.dataset.v==='Договорная' ? '' : c.dataset.v;
+    updatePreview();
+  });
+}
+renderChips('format',TAGS.format); renderChips('time',TAGS.time); renderChips('fetish',TAGS.fetish); renderMoney();
+
+function buildText(){
+  const w=pickedG==='w';
+  const amt=$('fAmount').value.trim(), per=$('fPeriod').value;
+  const lines=['💰 '+(w?'Хочу МП':'Даю МП')+': '+(amt?amt+' '+per:'договорная')];
+  const time=getSel('time'); if(time.length) lines.push('🕒 Когда: '+time.join(', ').toLowerCase());
+  if($('circleToggle').classList.contains('on')) lines.push('📹 Готов'+(w?'а':'')+' подтвердить по видео-кружку');
+  return {text:lines.join('\n'), tags:[...getSel('format'),...getSel('type'),...getSel('fetish')]};
+}
+function updatePreview(){
+  if(!pickedG) return;
+  const {text,tags}=buildText();
+  const age=$('fAge').value||'—', city=$('fCity').value||'Город';
+  $('previewText').textContent=(pickedG==='w'?'Девушка':'Мужчина')+', '+age+' · '+city+'\n'+text;
+  $('previewTags').innerHTML=tags.map(t=>'<span class="mini"># '+t+'</span>').join('');
+}
 
 document.querySelectorAll('.gp').forEach(g=>g.onclick=()=>{
   document.querySelectorAll('.gp').forEach(x=>x.classList.remove('sel-on'));
   g.classList.add('sel-on'); pickedG=g.dataset.g;
-  document.getElementById('errGender').classList.remove('show');
-  document.getElementById('budgetField').style.display = pickedG==='m' ? 'block' : 'none';
+  const w=pickedG==='w';
+  $('errGender').classList.remove('show');
+  $('roleHint').style.display='block';
+  $('roleHint').innerHTML = w
+    ? '💰 Вы <b>получаете</b> материальную поддержку. Укажите желаемую сумму.'
+    : '💰 Вы <b>предлагаете</b> материальную поддержку. Укажите, сколько готовы дать.';
+  $('mpLabel').textContent = w?'Желаемая МП':'Готов дать МП';
+  $('circleTitle').textContent = w?'Готова записать видео-кружок':'Готов записать видео-кружок';
+  $('typeLabel').innerHTML = (w?'Какой типаж мужчины нравится':'Какой типаж девушки нравится')+' <span class="optlbl">— можно несколько</span>';
+  renderChips('type', w?TAGS.typeW:TAGS.typeM);
+  ['mpField','fmtField','timeField','typeField','fetishField','circleField','previewBox'].forEach(id=>$(id).style.display='block');
+  updatePreview();
 });
+['fAmount','fName','fCity','fAge'].forEach(id=>document.getElementById(id).addEventListener('input',updatePreview));
+document.getElementById('fPeriod').addEventListener('change',updatePreview);
+document.getElementById('circleToggle').onclick=()=>{ $('circleToggle').classList.toggle('on'); updatePreview(); };
 
 /* ---- фото ---- */
 function renderPhotos(){
@@ -243,27 +355,28 @@ function showErr(id,on){document.getElementById(id).classList.toggle('show',on);
 
 document.getElementById('adForm').onsubmit=async e=>{
   e.preventDefault();
-  const name=document.getElementById('fName').value.trim();
-  const city=document.getElementById('fCity').value;
-  const age=parseInt(document.getElementById('fAge').value,10);
-  const desc=document.getElementById('fDesc').value.trim();
-  const tg=document.getElementById('fTg').value.trim();
-  const cap=document.getElementById('fCap').value.trim();
-  const budget=pickedG==='m' ? document.getElementById('fBudget').value : '';
+  const name=$('fName').value.trim();
+  const city=$('fCity').value;
+  const age=parseInt($('fAge').value,10);
+  const tg=$('fTg').value.trim();
+  const cap=$('fCap').value.trim();
+  const amount=$('fAmount').value.trim(), period=$('fPeriod').value;
+  const format=getSel('format'), time=getSel('time'), type=getSel('type'), fetish=getSel('fetish');
+  const circle=$('circleToggle').classList.contains('on');
 
   let bad=false;
   showErr('errGender',!pickedG); bad=bad||!pickedG;
   showErr('errName',!name); bad=bad||!name;
   showErr('errCity',!city); bad=bad||!city;
   const ageBad=!(age>=18&&age<=99); showErr('errAge',ageBad); bad=bad||ageBad;
-  const descBad=desc.length<15; showErr('errDesc',descBad); bad=bad||descBad;
   const tgBad=!tg.startsWith('@')||tg.length<3; showErr('errTg',tgBad); bad=bad||tgBad;
+  const emptyBad=!amount && format.length===0; showErr('errEmpty',emptyBad); bad=bad||emptyBad;
   showErr('errCap',false);
-  if(bad) return;
+  if(bad){ document.querySelector('.err.show')?.scrollIntoView({block:'center',behavior:'smooth'}); return; }
 
   try{
     const r=await fetch('/api/ads',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({gender:pickedG,name,age,city,description:desc,telegram:tg,photos,budget,captchaId:capId,captcha:cap})});
+      body:JSON.stringify({gender:pickedG,name,age,city,telegram:tg,photos,captchaId:capId,captcha:cap,amount,period,format,time,type,fetish,circle})});
     const d=await r.json();
     if(!r.ok){
       if(d.error==='captcha'){showErr('errCap',true);genCap();document.getElementById('fCap').value='';}
